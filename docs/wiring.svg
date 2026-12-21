@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 664" width="1100" height="664" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">Wiring of the telemetry box</title>
-<desc id="d">The car's permanent +12 V goes through a 2 A fuse to VIN of the TPS5450 buck module; the buck's ground goes to the car's ground. The buck's 5 V output goes to the PH2.0 power connector of the LilyGO board. The buck's EN pad goes to IO13, with a 10 kilohm resistor to ground. The SN65HVD230 transceiver is powered by IO14, its RX output goes to IO34, its ground to a ground of the board, its TX input is tied to its own 3.3V pin, its 120 ohm resistor is removed, and its CANH and CANL terminals go to the car's CAN-H and CAN-L.</desc>
+<desc id="d">The car's permanent +12 V goes to VIN of the TPS5450 buck module; the buck's ground goes to the car's ground. The buck's 5 V output goes to the PH2.0 power connector of the LilyGO board. The buck's EN pad goes to IO13, with a 10 kilohm resistor to ground. The SN65HVD230 transceiver is powered by IO14, its RX output goes to IO34, its ground to a ground of the board, its TX input is tied to its own 3.3V pin, its 120 ohm resistor is removed, and its CANH and CANL terminals go to the car's CAN-H and CAN-L.</desc>
 <style>
   .car { fill: #e9eef1; stroke: #97a3ac; stroke-width: 1.2 }
   .mod { fill: #f8fafb; stroke: #97a3ac; stroke-width: 1.2 }
@@ -9,7 +9,6 @@
   .trace { fill: none; stroke: #97a3ac; stroke-width: 1.3 }
   .lead { fill: none; stroke: #192127; stroke-width: 1.5 }
   .res { fill: #fff; stroke: #192127; stroke-width: 1.5 }
-  .fuse { fill: #fff; stroke: #c92a2a; stroke-width: 1.8 }
   .x { fill: none; stroke: #d6336c; stroke-width: 2.6; stroke-linecap: round }
   .tie { fill: none; stroke: #5a6670; stroke-width: 1.3 }
   .w { fill: none; stroke-linecap: round; stroke-linejoin: round }
@@ -43,10 +42,8 @@
 <ellipse class="tie" cx="292" cy="165" rx="7" ry="24"/>
 <ellipse class="tie" cx="326" cy="165" rx="7" ry="24"/>
 
-<!-- +12 V through the fuse, ground -->
-<path class="w w12" d="M206 440 H262 M322 440 H410"/>
-<rect class="fuse" x="262" y="431" width="60" height="18" rx="4"/>
-<path d="M269 440 H315" fill="none" stroke="#c92a2a" stroke-width="1.2"/>
+<!-- +12 V, ground -->
+<path class="w w12" d="M206 440 H410"/>
 <path class="w wg" d="M206 540 H410"/>
 
 <!-- transceiver to the board -->
@@ -111,8 +108,6 @@
 
 <!-- wires -->
 <text class="note" x="309" y="132" text-anchor="middle">CAN bus</text>
-<text class="lbl" x="292" y="421" text-anchor="middle">2 A fuse</text>
-<text class="note" x="292" y="468" text-anchor="middle">where the cable enters</text>
 <text class="note" x="628" y="247">TX tied to 3.3V:</text>
 <text class="note" x="628" y="262">it can never transmit</text>
 <text class="note" x="770" y="300">IO14 powers</text>

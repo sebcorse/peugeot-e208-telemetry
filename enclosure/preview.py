@@ -13,13 +13,12 @@ import enclosure as E
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLOURS = {"pcb": "#1f6f50", "top_parts": "#3f9b74", "usbc": "#b0b8c0", "jst_plug": "#f2f2f2", "switch": "#444",
-           "batt_holder": "#333", "cell": "#3a6fd8", "gps": "#c9302c", "fuse": "#222", "buck": "#2b4a7a",
+           "batt_holder": "#333", "cell": "#3a6fd8", "gps": "#c9302c", "buck": "#2b4a7a",
            "can": "#2b6f7a", "cable": "#555", "batt_bump": "#333", "gps_ant": "#d8cfb4", "lte": "#c3ccd2"}
-LABELS = {"pcb": "LilyGO board", "cell": "18650, under the board", "gps": "GPS module, under the board", "fuse": "fuse holder",
+LABELS = {"pcb": "LilyGO board", "cell": "18650, under the board", "gps": "GPS module, under the board",
           "buck": "5 V buck", "can": "CAN\nmodule", "cable": "OBD cable", "usbc": "USB-C", "jst_plug": "power plug",
           "switch": "switch", "gps_ant": "GPS antenna", "lte": "LTE antenna"}
-PRESSES = {"buck_finger": "5 V buck", "fuse_pad": "fuse holder", "can_pad": "CAN module", "cable_finger": "OBD cable",
-           "gps_pad": "GPS antenna"}
+PRESSES = {"buck_finger": "5 V buck", "can_pad": "CAN module", "cable_finger": "OBD cable", "gps_pad": "GPS antenna"}
 LABEL_AT = {"pcb": (92, 58.2), "lte": (58, -1.25), "cell": (66, 44.6), "jst_plug": (60.2, 25.2)}
 
 
@@ -38,17 +37,17 @@ def parts():
                 ("sim", E.box(bx(61.2), bx(73.4), by(2.3), by(16.6), z, z + 1.5), "#9aa3ab"),
                 ("jst", E.box(bx(54.9), bx(61.5), by(-1.2), by(4.7), z, z + 6.0), "#efe3cf"),
                 ("usbc", env["usbc"], "#c2c8cd"), ("switch", env["switch"], "#3a3f44")]
-    r = [("base", E.base(), "#c9d3da", 0), ("lid", E.lid(), "#dfb263", 188)]
-    r += [("lte", env["lte"], "#e9e4d6", 24), ("fuse", E.fuse_holder(), "#3b4046", 62),
+    r = [("base", E.base(), "#c9d3da", 0), ("lid", E.lid(), "#dfb263", 164)]
+    r += [("lte", env["lte"], "#e9e4d6", 24),
           ("cable", E.box(E.SILL_X0 - 6, E.IN_X + 30, E.CABLE_Y - E.CABLE_W / 2, E.CABLE_Y + E.CABLE_W / 2,
                           E.CABLE_Z, E.CABLE_Z + E.CABLE_T), "#50565c", 62),
           ("buck", E.box(b["x0"], b["x1"], b["y0"], b["y1"], 0, 1.6), "#2b4a7a", 62),
           ("coil", E.box(E.BUCK_COIL["x0"], E.BUCK_COIL["x1"], E.BUCK_COIL["y0"], E.BUCK_COIL["y1"], 1.6, b["h"]), "#8f979e", 62),
           ("can", E.box(c["x0"], c["x1"], c["y0"], c["y1"], E.CAN_FLOOR, E.CAN_FLOOR + 1.6), "#1f6fa8", 62),
           ("terminal", E.box(c["x0"], c["x1"], E.CAN_TERM["y0"], E.CAN_TERM["y1"], E.CAN_FLOOR + 1.6, E.CAN_TERM["top"]), "#3f8fd0", 62)]
-    r += [(n, g, col, 114) for (n, g, col) in on_board]
-    r += [("pcb", env["pcb"], "#20805c", 114), ("holder", env["batt_holder"], "#3a3f44", 114), ("cell", env["cell"], "#4a80e0", 114),
-          ("gps_module", env["gps"], "#c9443c", 114), ("gps_ant", env["gps_ant"], "#e5bd9a", 142)]
+    r += [(n, g, col, 90) for (n, g, col) in on_board]
+    r += [("pcb", env["pcb"], "#20805c", 90), ("holder", env["batt_holder"], "#3a3f44", 90), ("cell", env["cell"], "#4a80e0", 90),
+          ("gps_module", env["gps"], "#c9443c", 90), ("gps_ant", env["gps_ant"], "#e5bd9a", 118)]
     return r
 
 
@@ -127,9 +126,8 @@ def exploded(path):
              ("Base, four posts\nthrough the board's holes", at("base", E.IN_X + E.WALL, 40, 14), "right"),
              ("5 V buck, TPS5450", at("buck", b["x0"], b["y0"] + 8, 1), "left"),
              ("LTE antenna", at("lte", 14, 0.2, 20), "left"),
-             ("Fuse holder", at("fuse", E.FUSE["x0"] + 9, E.FUSE["yc"] - 8, 27), "left"),
              ("Notches and ribs for\ntwo 4.8 mm cable ties", at("base", E.TIE_X[0], -E.WALL - 0.5, 8), "left")]
-    side, H, W = 330, img.shape[0], img.shape[1]
+    side, H, W = 345, img.shape[0], img.shape[1]
     fig = plt.figure(figsize=((W + 2 * side) / 100, H / 100), dpi=100)
     ax = fig.add_axes([0, 0, 1, 1])
     ax.imshow(img, extent=(0, W, H, 0), interpolation="none")
@@ -152,14 +150,14 @@ def top_view(b, env, path):
     fig, ax = plt.subplots(figsize=(13, 7.6), dpi=130)
     for p in b.section(plane_origin=[0, 0, 1.0], plane_normal=[0, 0, 1]).discrete:
         ax.fill(p[:, 0], p[:, 1], color="#c9d3da", lw=0.4, ec="k")
-    for n in ("cell", "batt_holder", "gps", "can", "buck", "fuse", "cable", "lte", "pcb", "usbc", "jst_plug", "switch", "gps_ant"):
+    for n in ("cell", "batt_holder", "gps", "can", "buck", "cable", "lte", "pcb", "usbc", "jst_plug", "switch", "gps_ant"):
         lo, hi = env[n].bounds
         ax.add_patch(plt.Rectangle((lo[0], lo[1]), hi[0] - lo[0], hi[1] - lo[1], fc=COLOURS[n], ec="k", lw=0.6,
                                    alpha=0.25 if n == "pcb" else 0.75, zorder=3 if n == "pcb" else 2))
         if n in LABELS:
             c = LABEL_AT.get(n, ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2))
             ax.text(*c, LABELS[n], ha="center", va="center", fontsize=8.5, zorder=8,
-                    color="white" if n in ("cell", "fuse", "buck", "can", "gps", "cable", "switch") else "black")
+                    color="white" if n in ("cell", "buck", "can", "gps", "cable", "switch") else "black")
     for p in b.section(plane_origin=[0, 0, 2.2], plane_normal=[0, 0, 1]).discrete:
         ax.plot(p[:, 0], p[:, 1], color="#c2255c", lw=0.8, zorder=6)
     for (u, t) in E.HOLES_UT:
@@ -196,9 +194,9 @@ def lid_view(l, path):
 
 
 def sections(b, l, env, path):
-    """Cross-sections across the box: through the CAN module and through the fuse cap."""
+    """Cross-sections across the box: through the CAN module and through the buck's coil."""
     xs = [((E.CAN["x0"] + E.CAN["x1"]) / 2, "CAN module, terminal in front of the board"),
-          ((E.FUSE["x0"] + E.FUSE["x1"]) / 2 - 8, "fuse holder, 18650, board")]
+          (E.BUCK_COIL["x1"] - 3, "5 V buck and its finger, GPS module, 18650, board, GPS antenna")]
     fig, axs = plt.subplots(1, 2, figsize=(13, 4.6), dpi=130)
     for axc, (x, title) in zip(axs, xs):
         for t, col in [(b, "#9aa8b5"), (l, "#d9a441")] + [(env[n], COLOURS.get(n, "#888")) for n in env]:

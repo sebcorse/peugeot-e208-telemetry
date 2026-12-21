@@ -87,7 +87,7 @@ The files and the entities are named `e2008`, after the car they were made on. T
 
 | | |
 |---|---|
-| **Parts, about 100&nbsp;€** | A LilyGO T-A7670G board (ESP32, 4G, GPS), an 18650 cell, a CAN module, a 5 V converter, an OBD cable, a fuse: [full list](docs/hardware.md#parts) |
+| **Parts, about 100&nbsp;€** | A LilyGO T-A7670G board (ESP32, 4G, GPS), an 18650 cell, a CAN module, a 5 V converter, an OBD cable: [full list](docs/hardware.md#parts) |
 | **A SIM card** | With 4G data, the smallest plan |
 | **Tools** | A soldering iron, a multimeter, a small 12 V supply, a 3D printer or a print service |
 | **At home** | Home Assistant with an MQTT broker, reachable over HTTPS from the Internet |
@@ -98,9 +98,6 @@ The files and the entities are named `e2008`, after the car they were made on. T
 | <img src="docs/images/board-top.jpg" alt="The LilyGO board"> | <img src="docs/images/base-wired.jpg" alt="The base of the box, wired"> | <img src="docs/images/box-open.jpg" alt="The open box, with the board in place"> |
 |---|---|---|
 | The board | The base, wired | The board in place |
-
-The box in these photos has no fuse: its holder was too bulky. Put one in yours, a small one if need be:
-[the fuse](docs/hardware.md#preparing-the-parts).
 
 1. **Gather and measure the parts:** [list and wiring diagram](docs/hardware.md).
 2. **Print the box:** [enclosure](enclosure/README.md), two pieces, no supports, no screws.

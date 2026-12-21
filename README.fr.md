@@ -93,7 +93,7 @@ Les fichiers et les entités s'appellent `e2008`, du nom de la voiture d'origine
 
 | | |
 |---|---|
-| **Les pièces, environ 100&nbsp;€** | Une carte LilyGO T-A7670G (ESP32, 4G, GPS), un accu 18650, un module CAN, un convertisseur 5 V, un câble OBD, un fusible : [la liste complète](docs/hardware.md#parts) |
+| **Les pièces, environ 100&nbsp;€** | Une carte LilyGO T-A7670G (ESP32, 4G, GPS), un accu 18650, un module CAN, un convertisseur 5 V, un câble OBD : [la liste complète](docs/hardware.md#parts) |
 | **Une carte SIM** | Avec des données 4G, le plus petit forfait |
 | **Des outils** | Un fer à souder, un multimètre, une petite alimentation 12 V, une imprimante 3D ou un service d'impression |
 | **À la maison** | Home Assistant avec un serveur MQTT, joignable en HTTPS depuis Internet |
@@ -104,9 +104,6 @@ Les fichiers et les entités s'appellent `e2008`, du nom de la voiture d'origine
 | <img src="docs/images/board-top.jpg" alt="La carte LilyGO"> | <img src="docs/images/base-wired.jpg" alt="Le fond du boîtier, câblé"> | <img src="docs/images/box-open.jpg" alt="Le boîtier ouvert, carte en place"> |
 |---|---|---|
 | La carte | Le fond, câblé | La carte en place |
-
-Le boîtier des photos n'a pas de fusible : le porte-fusible prenait trop de place. Mettez-en un dans le vôtre, un petit s'il
-le faut : [le fusible](docs/hardware.md#preparing-the-parts).
 
 1. **Réunir et mesurer les pièces :** [liste et schéma](docs/hardware.md).
 2. **Imprimer le boîtier :** [deux pièces](enclosure/README.md), sans supports ni vis.

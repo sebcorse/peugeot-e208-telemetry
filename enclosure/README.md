@@ -24,6 +24,8 @@ millimetre, which takes up the print's tolerances and keeps the parts from rattl
 
 <img src="../docs/images/lid-inside.jpg" width="420" alt="The lid as it comes off the printer, strings not removed yet"> <img src="../docs/images/base-side.jpg" width="420" alt="The side of the base: USB-C window, ribs for the cable ties">
 
+The photos show the box that was printed. It has one more seat, that nothing uses: the files no longer have it.
+
 ## Printing
 
 | | |
@@ -32,7 +34,7 @@ millimetre, which takes up the print's tolerances and keeps the parts from rattl
 | Layers | 0.2 mm with a 0.4 mm nozzle. The spring tongues are exactly 8 layers thick |
 | Supports | none |
 | Walls | solid: enough perimeters to fill 2.4 mm walls, 100 % infill |
-| Weight and time | base 68 g, 7 h; lid 46 g, 4 h 40 (slow settings) |
+| Weight and time | base 66 g, 7 h; lid 46 g, 4 h 40 (slow settings) |
 
 Remove the strings around the pins and in the slots before assembly. Try the board on its posts first: the pins are
 3.1 mm in holes of 3.46 mm.
@@ -54,7 +56,7 @@ With Python 3.9 to 3.12: two of the pinned libraries have no ready-made build fo
 its first line must be `check: 0 error(s)`.
 
 Parts differ from one seller to the next, even under the same name. Measure yours before printing, then change the
-constants: `BUCK`, `CAN`, `FUSE`, `CABLE_W`, `CABLE_T`, `CELL_D`. `PAD_TRIM` lengthens or shortens one finger of the lid,
+constants: `BUCK`, `CAN`, `CABLE_W`, `CABLE_T`, `CELL_D`. `PAD_TRIM` lengthens or shortens one finger of the lid,
 when it presses too hard or not at all.
 
 | ![Seen from above, lid removed](preview_top.png) | ![Sections](preview_sections.png) |

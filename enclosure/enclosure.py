@@ -15,10 +15,9 @@ Inside (top view, x along the box, y across, z up from the top of the floor):
     are soldered to) facing the front row, USB-C through the back wall. Square lid pillars press around the holes
     and cap the pins;
   - GPS antenna lying on the ESP32 shield, centred by tabs under the lid and pressed by it;
-  - front row: TPS5450 buck in a walled seat (lid finger on its coil), then the inline fuse holder standing
-    between two 10 mm walls and end stops (lid pad on its cap); the flat OBD cable lies in a groove open to the
-    top of the x-max end wall, a lid finger presses it and a tab of the lid closes the groove above it: once
-    soldered, the cable lifts out with the parts;
+  - front row: TPS5450 buck in a walled seat (lid finger on its coil), then room for the wires; the flat OBD cable
+    lies in a groove open to the top of the x-max end wall, a lid finger presses it and a tab of the lid closes the
+    groove above it: once soldered, the cable lifts out with the parts;
   - LTE antenna standing against the front wall, its ends in two slots, the lid skirt above it;
   - SN65HVD230 module on ledges in corner stops, under the x-max end of the board, its screw terminal out in
     front of the board (screwed with the board in place) and pressed by a lid pad; header pins straightened
@@ -104,12 +103,6 @@ GPS_TAB_CLEAR = 0.8         # the tab over the ESP32 shield stays this far above
 GPS_TAB_GAP = 0.1           # clearance antenna-tab: with SEAT_GAP the antenna was held badly
 
 # ---------------- bought parts (measured, or from the listings) ----------------
-FUSE = dict(x0=61.0, x1=101.0, yc=12.0)          # inline ATO holder: 40 long with its wire bosses
-FUSE_BODY_W, FUSE_BODY_H = 15.6, 15.2           # 15 measured with a caliper
-FUSE_CAP_L, FUSE_CAP_W, FUSE_CAP_TOP = 24.5, 19.5, 31.2
-FUSE_BOSS_L, FUSE_BOSS_D = 6.0, 8.5
-FUSE_RAIL_H, FUSE_RAIL_T = 10.0, 3.6   # walls along its body
-FUSE_STOP_H = 3.0           # end stops beside the wire bosses
 BUCK = dict(x0=15.85, x1=55.85, y0=2.05, y1=23.05, h=7.0)  # TPS5450 module 40 x 21 (listing), PCB on the floor
 BUCK_GAP = 0.35             # its seat: 40.7 x 21.7 inside
 BUCK_RES = dict(x0=55.85, x1=59.0, y0=10.6, y1=13.6)      # 10 k between EN and GND, past the PCB end
@@ -208,10 +201,6 @@ def lid_pads(trims=True):
     fx, fy = 30.75, (BUCK_COIL["y0"] + BUCK_COIL["y1"]) / 2
     pads.append(("buck_finger", tongue(fx, fy, "+y", w, w / 2), BUCK["h"],
                  box(fx - w / 2, fx + w / 2, fy - w / 2, fy + w / 2, BUCK["h"] - PRELOAD, ztongue)))
-    # fuse holder: pad on the cap (it also keeps the cap shut)
-    cx = (FUSE["x0"] + FUSE["x1"]) / 2
-    pads.append(("fuse_pad", tongue(cx, FUSE["yc"], "-x", 9.0 * TONGUE_W, 4.0), FUSE_CAP_TOP,
-                 box(cx - 4.0, cx + 4.0, FUSE["yc"] - 4.0, FUSE["yc"] + 4.0, FUSE_CAP_TOP - PRELOAD, ztongue)))
     # CAN module: pad on the front of its screw terminal, in front of the board's PY edge (0.5 clear of it)
     cx, cy = (CAN["x0"] + CAN["x1"]) / 2, min((CAN_TERM["y0"] + CAN_TERM["y1"]) / 2, by(0) - 0.5 - w / 2)
     top = CAN_TERM["top"]
@@ -280,20 +269,6 @@ def base():
     for (x0, x1) in ((c["x0"], c["x0"] + 1.2), (c["x1"] - 1.2, c["x1"])):
         m += box(x0, x1, CAN_LEDGE_Y[0], CAN_LEDGE_Y[1], 0, CAN_FLOOR)
     m += stops(c, CAN_STOP_H) ^ inner
-    # fuse holder: two walls along its body, end stops beside the wire bosses
-    fx0, fx1 = FUSE["x0"] + FUSE_BOSS_L + 2.0, FUSE["x1"] - FUSE_BOSS_L - 2.0
-    for s in (-1, 1):
-        y = FUSE["yc"] + s * (FUSE_BODY_W / 2 + 0.4)
-        y0, y1 = min(y, y + s * FUSE_RAIL_T), max(y, y + s * FUSE_RAIL_T)
-        if y0 < 1.0:            # joined to the front wall (no thin slit), 0.5 under the LTE antenna that stands there
-            y0 = -0.5
-        r = box(fx0, fx1, y0, y1, 0, FUSE_RAIL_H) ^ inner
-        m += r - box(fx0 - 1, fx1 + 1, -1, LTE_GAP + 0.2, FUSE_RAIL_H - 0.5, FUSE_RAIL_H + 1)
-    yb0, yb1 = FUSE["yc"] - FUSE_BODY_W / 2, FUSE["yc"] + FUSE_BODY_W / 2
-    for (x0, x1) in ((FUSE["x0"] + FUSE_BOSS_L - SEAT_GAP - STOP_T, FUSE["x0"] + FUSE_BOSS_L - SEAT_GAP),
-                     (FUSE["x1"] - FUSE_BOSS_L + SEAT_GAP, FUSE["x1"] - FUSE_BOSS_L + SEAT_GAP + STOP_T)):
-        for (y0, y1) in ((yb0, yb0 + 3.1), (yb1 - 3.1, yb1)):
-            m += box(x0, x1, y0, y1, 0, FUSE_STOP_H)
     # 18650: two ribs under the cell
     yc = by((BATT_HOLDER_UT[0] + BATT_HOLDER_UT[1]) / 2)
     hr = POST_H - 1.0 - CELL_D - 0.3
@@ -364,15 +339,6 @@ def lid(with_pads=True, trims=True):
     return m
 
 
-def fuse_holder():
-    x0, x1, yc = FUSE["x0"], FUSE["x1"], FUSE["yc"]
-    xm = (x0 + x1) / 2
-    r = cyl_x(x0, x0 + FUSE_BOSS_L, yc, FUSE_BOSS_D / 2, FUSE_BOSS_D) + cyl_x(x1 - FUSE_BOSS_L, x1, yc, FUSE_BOSS_D / 2, FUSE_BOSS_D)
-    r += box(x0 + FUSE_BOSS_L, x1 - FUSE_BOSS_L, yc - FUSE_BODY_W / 2, yc + FUSE_BODY_W / 2, 0, FUSE_BODY_H)
-    r += box(xm - FUSE_CAP_L / 2, xm + FUSE_CAP_L / 2, yc - FUSE_CAP_W / 2, yc + FUSE_CAP_W / 2, FUSE_BODY_H, FUSE_CAP_TOP)
-    return r
-
-
 def envelopes():
     """Space taken by every part (conservative), to check against the box."""
     g = {}
@@ -404,7 +370,6 @@ def envelopes():
     g["gps"] = box(bx(t0), bx(t1), by(u0), by(u1), POST_H - GPS_DROP, POST_H)
     a = GPS_ANT
     g["gps_ant"] = box(a["x0"], a["x1"], a["y0"], a["y1"], ESP32_TOP, ESP32_TOP + a["t"])
-    g["fuse"] = fuse_holder()
     b = BUCK
     g["buck"] = box(b["x0"], b["x1"], b["y0"], b["y1"], 0, b["h"]) + \
         box(BUCK_RES["x0"], BUCK_RES["x1"], BUCK_RES["y0"], BUCK_RES["y1"], 0.4, 2.6)
@@ -419,7 +384,7 @@ def envelopes():
     return g
 
 
-LOOSE = ["fuse", "buck", "can", "lte", "cable"]
+LOOSE = ["buck", "can", "lte", "cable"]
 
 
 def check(b, l):
@@ -495,11 +460,11 @@ if __name__ == "__main__":
     for e in errors:
         print("ERROR:", e)
     print("check: %d error(s)" % len(errors))
-    for w in (7.0 * TONGUE_W, 9.0 * TONGUE_W):
-        k, f, s = tongue_force(w)
-        print("tongue %.1f mm wide: %.1f N/mm, %.1f N at %.1f mm, %.0f MPa" % (w, k, f, PRELOAD, s))
-    print("cell %.1f mm above the floor, %.1f above the ribs | fuse cap %.1f mm under the lid | GPS antenna top %.1f"
-          % (POST_H - 1.0 - CELL_D, 0.3, IN_Z - FUSE_CAP_TOP, ESP32_TOP + GPS_ANT["t"]))
+    w = 7.0 * TONGUE_W
+    k, f, s = tongue_force(w)
+    print("tongues %.1f mm wide: %.1f N/mm, %.1f N at %.1f mm, %.0f MPa" % (w, k, f, PRELOAD, s))
+    print("cell %.1f mm above the floor, %.1f above the ribs | GPS antenna top %.1f"
+          % (POST_H - 1.0 - CELL_D, 0.3, ESP32_TOP + GPS_ANT["t"]))
     print("transceiver: %.1f mm from the battery holder, its terminal %.1f in front of the board; lid pad %.1f long"
           % (CAN["x0"] - bx(BATT_HOLDER_UT[3]), by(0) - CAN_TERM["y0"],
              IN_Z + LID - TONGUE_T - CAN_TERM["top"] + PRELOAD + PAD_TRIM["can_pad"]))

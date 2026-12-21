@@ -29,7 +29,6 @@ supplies.
 | 5 V buck converter module, **TPS5450**, 40 × 21 mm | 5.5 to 36 V in, an **EN** pad, a Schottky diode in series on the input, the 5 V version | 2 € |
 | CAN transceiver module, **SN65HVD230** ("VP230"), with a screw terminal | 3.3 V. Buy two: one part must be broken off, see below | 2 € each |
 | Flat OBD-II extension cable, 30 cm, right-angle male plug | Pins 4, 5, 6, 14 and 16 must be wired. Cable 8.2 × 3 mm, the size of the groove in the enclosure. Its socket end is cut off | 6 € |
-| A **2 A fuse** and its inline holder | For a car blade fuse, 15 mm thick at most to fit its seat, with thin wires. If yours is too bulky, take a fuse with leads: [see below](#preparing-the-parts) | 5 € |
 | Resistor, 10 kΩ | | |
 | Nano-SIM with 4G data | PIN code disabled. The reports use 7 to 11 MB a month | |
 | PETG, about 115 g | PLA would soften in a hot car | 3 € |
@@ -52,7 +51,7 @@ The board in the photos is marked "XY--A7670(GPS+ADC) V1.4". Its GPS is a small 
 
 | From | To | |
 |---|---|---|
-| OBD pin 16, permanent 12 V | fuse holder, then buck **VIN** | |
+| OBD pin 16, permanent 12 V | buck **VIN** | the car already protects this line |
 | OBD pins 4 and 5, ground | buck **GND** (input side) | |
 | buck **VOUT** and **GND** (output side) | the board's white PH2.0 connector | with the cable sold with the board. It charges the cell, nothing else |
 | buck **EN** | board **IO13** | |
@@ -124,15 +123,6 @@ connected to the car: insulate each one separately.
 
 **SIM.** Disable its PIN code in a phone first. Insert it with the board switched off.
 
-**Fuse.** The holder goes on the 12 V wire, in the box, before the buck. The 30 cm of cable before it only have the car's
-own fuse to protect them: do not make them longer, and keep them away from sharp edges and from anything that moves.
-
-The holders for blade fuses often come with thick wires, and may not fit. A 2 A fuse with leads, rated 32 V or more, is the
-size of a resistor: solder its leads into the 12 V wire, not too close to its body, and cover it with heat-shrink tubing. The
-seat of the holder then stays empty.
-
-<img src="images/fuse-holder.jpg" width="420" alt="The fuse holder with a ruler">
-
 ## Assembly
 
 Print the [enclosure](../enclosure/README.md) first: the parts are wired in their seats. Its page has an exploded view.
@@ -142,10 +132,9 @@ Nothing is screwed: each part sits in a printed seat and the lid presses it down
    box. No pin headers: they would not fit.
 2. Straighten the CAN module's header pins upwards, tie TX to 3.3V on the module, and put it in its seat, screw
    terminal towards the front. The board will come above it.
-3. Put the buck in its seat, coil up, input side (VIN, EN) towards the fuse holder. Solder EN and its resistor.
-4. Lay the OBD cable in the groove of the end wall. **Solder the fuse holder, or the fuse with leads, between its 12 V
-   wire and VIN**, and insulate both joints. The holder goes in its seat with the 2 A fuse in. Solder the ground wires to GND.
-   Screw CANH and CANL into the terminal.
+3. Put the buck in its seat, coil up, input side (VIN, EN) towards the cable. Solder EN and its resistor.
+4. Lay the OBD cable in the groove of the end wall. Solder its 12 V wire to VIN and its ground wires to GND. Screw CANH and
+   CANL into the terminal.
 5. Glue the cable to the box, inside (hot glue in the photos): a pull on it must never reach the 12 V joints.
 6. Slide the LTE antenna into its two slots along the front wall. Plug it on the connector marked RF.
 7. Battery switch on OFF, put the cell in its holder, the right way round. Plug the GPS antenna on the GPS module.
@@ -157,9 +146,7 @@ Nothing is screwed: each part sits in a printed seat and the lid presses it down
 
 ![The base with the converter, the CAN module and the OBD cable wired, before the board goes in](images/base-wired.jpg)
 
-**The box in these photos has no fuse:** the holder and its wires were too bulky, and its seat, between the converter and the
-end wall, stayed empty. Do not copy that. Only the car's own fuse then protects the box, and it is sized for the car's wires,
-not for these.
+The two low walls with nothing between them, in front of the CAN module, are gone from the files to print.
 
 ## Checks on the bench
 
@@ -199,7 +186,7 @@ position, which is just `home` when the car is at home. From this spot, under th
 satellites. Its first fix takes about a minute, or more.
 
 The box must not be able to fall towards the pedals, nor press on a cable. The two cable ties can also strap it to a
-harness.
+harness. Keep its own cable away from sharp edges and from anything that moves.
 
 After that it does not need to come out: [updates arrive over 4G](updates.md).
 
