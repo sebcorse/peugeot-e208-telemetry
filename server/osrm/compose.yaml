@@ -1,0 +1,29 @@
+# Roads for the trips card of Home Assistant (docs/home-assistant.md): puts the GPS points of a trip on the roads
+# and finds the likely way from the last known position. Optional: without it the card joins the points with
+# straight lines, and nothing else depends on it.
+#
+# - The positions stay on this machine: the server only listens on 127.0.0.1:5005, for Home Assistant running on
+#   the same machine (rest_command.e2008_roads, ha/e2008_roads.yaml). It has no login: do not expose it.
+# - ./data holds the roads of your region, made by prepare.sh from an OpenStreetMap extract, mounted read-only.
+#   Nothing to back up. Run prepare.sh again when a road is missing; once a year is enough.
+services:
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian@sha256:e1929ae2818226284d7ef007329098a30851c11528ab3712bc9c8d68da78278b
+    container_name: osrm
+    user: "1000:1000"
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    volumes:
+      - ./data:/data:ro
+    command: >-
+      osrm-routed --algorithm mld --ip 127.0.0.1 --port 5005 --threads 2
+      --max-matching-size 1000 --max-viaroute-size 200 /data/routes.osrm
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

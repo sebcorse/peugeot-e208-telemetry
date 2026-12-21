@@ -1,0 +1,10 @@
+# Tested with Python 3.9
+manifold3d==3.5.4
+matplotlib==3.9.4
+mapbox_earcut==2.1.0
+networkx==3.2.1
+numpy==2.0.2
+rtree==1.4.1
+scipy==1.13.1
+shapely==2.0.7
+trimesh==4.12.2

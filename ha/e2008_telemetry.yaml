@@ -1,0 +1,300 @@
+# Peugeot e-208 / e-2008 telemetry box: Home Assistant package (docs/home-assistant.md).
+# Copy it to your packages folder. Requirements: the MQTT integration; packages enabled in configuration.yaml
+#   homeassistant:
+#     packages: !include_dir_named packages
+# and a secret "e2008_webhook_id" (long random string) in secrets.yaml, the same id as in the firmware's
+# WEBHOOK_URL.
+#
+# 4G:    the box POSTs a JSON state to https://<your Home Assistant>/api/webhook/<e2008_webhook_id>, through your
+#        HTTPS reverse proxy; the automation below republishes it, retained, on tele/e2008/state. The webhook id is
+#        the only secret: keep it long and random.
+# Wi-Fi: a firmware built with WIFI_ENABLED publishes the same JSON on tele/e2008/state itself, when at home. Both
+#        paths end up in the same place.
+automation:
+  - id: e2008_webhook_relay
+    alias: "e-2008: 4G webhook to MQTT"
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: webhook
+        webhook_id: !secret e2008_webhook_id
+        allowed_methods: [POST]
+        local_only: false
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.json is defined and trigger.json is mapping and trigger.json.v is defined and trigger.json.v == 1 }}"
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: tele/e2008/state
+          payload: "{{ trigger.json | tojson }}"
+          retain: true
+
+  # Raw CAN frames kept on their own retained topic, tele/e2008/can. The box sends them only while the car is on;
+  # the sensors that read them (SOH, odometer, temperatures, 12 V) then keep the last ones between drives and after
+  # a Home Assistant or broker restart, which a value kept by the entity alone would not survive. A retained state
+  # sent again (restart) only publishes the same frames again.
+  - id: e2008_can_last
+    alias: "e-2008: last CAN frames"
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: mqtt
+        topic: tele/e2008/state
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.payload_json is defined and trigger.payload_json is mapping
+             and trigger.payload_json.get('can') is mapping and trigger.payload_json.can | count > 0 }}
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: tele/e2008/can
+          payload: >-
+            {{ {'ts': trigger.payload_json.get('ts'), 'bus': trigger.payload_json.get('bus'),
+                'soc': trigger.payload_json.get('soc'), 'can': trigger.payload_json.can} | tojson }}
+          retain: true
+
+# Device "e-2008 box": every entity reads the same retained message, tele/e2008/state, except the ones drawn from
+# the CAN frames, which read tele/e2008/can (automation above). The box publishes only when something changed (car
+# state, SOC by 0.5 point, leaving or coming home) and at least every 6 h.
+# A null field gives "None", which Home Assistant shows as unknown.
+mqtt:
+  sensor:
+    # Last SOC read on the CAN: only broadcast while the car is active, so it can be hours old.
+    - name: "SOC"
+      unique_id: e2008_box_soc
+      state_topic: tele/e2008/state
+      value_template: "{{ value_json.soc if value_json.soc is not none else 'None' }}"
+      unit_of_measurement: "%"
+      device_class: battery
+      state_class: measurement
+      json_attributes_topic: tele/e2008/state
+      json_attributes_template: "{{ {'age_s': value_json.soc_age_s} | tojson }}"
+      device: &e2008_device
+        identifiers: [e2008_telemetry]
+        name: "e-2008 box"
+        manufacturer: "DIY"
+        model: "LilyGO T-A7670G"
+
+    - name: "SOC read at"
+      unique_id: e2008_box_soc_time
+      state_topic: tele/e2008/state
+      value_template: >-
+        {% if value_json.ts and value_json.soc_age_s is not none %}{{ (value_json.ts - value_json.soc_age_s) | timestamp_local }}{% else %}None{% endif %}
+      device_class: timestamp
+      device: *e2008_device
+
+    - name: "HV battery voltage"
+      unique_id: e2008_box_hv_voltage
+      state_topic: tele/e2008/state
+      value_template: "{{ value_json.hv_v if value_json.hv_v is not none else 'None' }}"
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+      suggested_display_precision: 1
+      device: *e2008_device
+
+    # Last raw CAN frames, from tele/e2008/can: {"ts", "bus", "soc", "can"}, "can" being
+    # {"552": "0080B12600C350FE", ...}, one frame per identifier (docs/can-frames.md). State: how many; attributes:
+    # the whole message. The sensors below read them; a frame missing from the last set leaves its sensor at its
+    # value (this.state). A wrong conversion is fixed here, without a firmware update. Bytes are numbered from 0:
+    # byte i is characters 2i and 2i+1.
+    - name: "CAN frames"
+      unique_id: e2008_box_can_raw
+      state_topic: tele/e2008/can
+      value_template: "{{ (value_json.get('can') or {}) | count }}"
+      unit_of_measurement: "frames"
+      icon: mdi:car-connected
+      json_attributes_topic: tele/e2008/can
+      entity_category: diagnostic
+      device: *e2008_device
+
+    # High-voltage battery temperature: 0x3F4 bytes 1-7, seven of its 54 probes (byte 0 tells which), °C + 40. A zero
+    # byte is a missing probe. At wake-up the car first sends 0 °C everywhere: ignored.
+    - name: "HV battery temperature"
+      unique_id: e2008_box_hv_temperature
+      state_topic: tele/e2008/can
+      value_template: >-
+        {%- set h = (value_json.get('can') or {}).get('3F4', '') -%}
+        {%- set ns = namespace(probes=[]) -%}
+        {%- for i in range(2, h | length - 1, 2) -%}
+        {%- set b = h[i:i + 2] | int(0, 16) -%}
+        {%- if b > 0 -%}{%- set ns.probes = ns.probes + [b - 40] -%}{%- endif -%}
+        {%- endfor -%}
+        {%- if ns.probes | reject('equalto', 0) | list | count > 0 -%}{{ ns.probes | average | round(1) }}
+        {%- elif this.state | is_number -%}{{ this.state }}{%- else -%}None{%- endif -%}
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      device: *e2008_device
+
+    # Outside temperature: 0x5B2 byte 2, half degrees, °C + 40. 0 and 255: not known.
+    - name: "Outside temperature"
+      unique_id: e2008_box_outside_temperature
+      state_topic: tele/e2008/can
+      value_template: >-
+        {%- set h = (value_json.get('can') or {}).get('5B2', '') -%}
+        {%- set b = h[4:6] | int(0, 16) if h | length >= 6 else 0 -%}
+        {%- if b > 0 and b < 255 -%}{{ b / 2 - 40 }}
+        {%- elif this.state | is_number -%}{{ this.state }}{%- else -%}None{%- endif -%}
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      device: *e2008_device
+
+    # Odometer: 0x552 bytes 4-6, km. Never goes back.
+    - name: "Odometer"
+      unique_id: e2008_box_odometer
+      state_topic: tele/e2008/can
+      value_template: >-
+        {%- set h = (value_json.get('can') or {}).get('552', '') -%}
+        {%- set v = h[8:14] | int(-1, 16) if h | length >= 14 else -1 -%}
+        {%- set p = this.state | float(-1) -%}
+        {%- if v > 0 and v >= p -%}{{ v }}{%- elif p >= 0 -%}{{ this.state }}{%- else -%}None{%- endif -%}
+      unit_of_measurement: "km"
+      device_class: distance
+      state_class: total_increasing
+      icon: mdi:counter
+      suggested_display_precision: 0
+      device: *e2008_device
+
+    # SOH estimated without asking the battery: the charge left (0x563, 20 bits from byte 4, mAh) divided by the SOC
+    # gives the capacity that the battery gives itself. 121.3 Ah stands for a new battery: worked out on one car, whose
+    # SOH was known from another source (91 % for 110.4 Ah), and right within one point on three others
+    # (docs/can-frames.md). Fresh SOC only (bus "hv"), and not near empty.
+    - name: "Estimated SOH"
+      unique_id: e2008_box_soh
+      state_topic: tele/e2008/can
+      value_template: >-
+        {%- set h = (value_json.get('can') or {}).get('563', '') -%}
+        {%- set soc = value_json.soc | float(0) -%}
+        {%- if value_json.bus == 'hv' and h | length >= 14 and soc >= 20 -%}
+        {%- set capacity_ah = (h[8:13] | int(0, 16)) / 1000 / (soc / 100) -%}
+        {{ (100 * capacity_ah / 121.3) | round(1) }}
+        {%- elif this.state | is_number -%}{{ this.state }}{%- else -%}None{%- endif -%}
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:battery-heart-variant
+      device: *e2008_device
+
+    # Car's 12 V network: 0x44E bytes 0-1, mV. Car on: the converter's output, not the 12 V battery at rest.
+    - name: "12 V voltage"
+      unique_id: e2008_box_12v
+      state_topic: tele/e2008/can
+      value_template: >-
+        {%- set h = (value_json.get('can') or {}).get('44E', '') -%}
+        {%- if h | length >= 4 -%}{{ ((h[0:4] | int(0, 16)) / 1000) | round(2) }}
+        {%- elif this.state | is_number -%}{{ this.state }}{%- else -%}None{%- endif -%}
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+      suggested_display_precision: 2
+      device: *e2008_device
+
+    - name: "Car state"
+      unique_id: e2008_box_car_state
+      state_topic: tele/e2008/state
+      value_template: >-
+        {{ {'asleep': 'asleep', 'awake': 'awake', 'hv': 'ready or charging'}.get(value_json.bus, value_json.bus) }}
+      icon: mdi:car-electric
+      device: *e2008_device
+
+    # The box's own 18650 (0 = reading failed). Charged by the box between 3.90 and 4.00 V.
+    - name: "Box battery"
+      unique_id: e2008_box_battery
+      state_topic: tele/e2008/state
+      value_template: "{{ (value_json.vbat_mv / 1000) | round(2) if value_json.vbat_mv else 'None' }}"
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+      suggested_display_precision: 2
+      device: *e2008_device
+
+    - name: "Link"
+      unique_id: e2008_box_link
+      state_topic: tele/e2008/state
+      value_template: "{{ {'wifi': 'Wi-Fi', 'lte': '4G'}.get(value_json.link, value_json.link) }}"
+      json_attributes_topic: tele/e2008/state
+      json_attributes_template: "{{ {'rssi_dbm': value_json.get('rssi'), 'csq': value_json.get('csq')} | tojson }}"
+      icon: mdi:access-point-network
+      entity_category: diagnostic
+      device: *e2008_device
+
+    - name: "Firmware version"
+      unique_id: e2008_box_firmware
+      state_topic: tele/e2008/state
+      value_template: "{{ value_json.fw }}"
+      icon: mdi:chip
+      entity_category: diagnostic
+      device: *e2008_device
+
+    # The box's clock, else time of reception. Losses are silent (Home Assistant answers 200 even to an unknown
+    # webhook id): unavailable after 13 h without any message (two reports missed), the hook for a notification. A
+    # broker or Home Assistant restart sends the retained message again, which restarts those 13 h.
+    - name: "Last report"
+      unique_id: e2008_box_last_report
+      state_topic: tele/e2008/state
+      value_template: "{{ (value_json.ts | int) | timestamp_local if value_json.ts else now().isoformat() }}"
+      device_class: timestamp
+      expire_after: 46800
+      json_attributes_topic: tele/e2008/state
+      json_attributes_template: >-
+        {{ {'wakes': value_json.boot, 'awake_ms': value_json.awake_ms, 'failed_reports': value_json.fails,
+            'abnormal_resets': value_json.resets, 'brownouts': value_json.brownouts,
+            'cycles_too_long': value_json.deadline_hits,
+            'last_reset_cause': value_json.get('rst'), '4g_stage': value_json.get('lte_stage'),
+            '4g_registration': value_json.get('lte_reg'), '4g_http': value_json.get('lte_http'),
+            '4g_failures_in_a_row': value_json.get('lte_fails'), 'wifi_without_mqtt': value_json.get('wifi_mqtt_fails'),
+            'gps_ms': value_json.get('gps_ms'), 'gps_satellites_used': value_json.get('gps_used'),
+            'gps_satellites_in_view': value_json.get('gps_view'), 'gps_best_signal_dbhz': value_json.get('gps_snr'),
+            'gps_satellites_30_dbhz_and_more': value_json.get('gps_strong'),
+            'gps_nmea_characters': value_json.get('gps_chars'),
+            'charge_test_car_asleep_mv': value_json.get('chg_test_mv'),
+            'rescue_charges': value_json.get('rescues')} | tojson }}
+      entity_category: diagnostic
+      device: *e2008_device
+
+    # GPS trace since the previous report: a point every 30 s or more while the car moves, oldest first. The box
+    # sends [seconds before ts, lat, lon]; stored as [Unix time, lat, lon] (ts, else the time of reception). Drawn
+    # by the trips card (www/e2008) from this sensor's history, with the positions of the tracker.
+    - name: "GPS trace"
+      unique_id: e2008_box_track
+      state_topic: tele/e2008/state
+      value_template: "{{ (value_json.get('trk') or []) | count }}"
+      unit_of_measurement: "points"
+      icon: mdi:map-marker-path
+      json_attributes_topic: tele/e2008/state
+      json_attributes_template: >-
+        {% set t = (value_json.ts | int(0)) if value_json.ts else (now().timestamp() | int) %}
+        {% set ns = namespace(p=[]) %}
+        {% for q in value_json.get('trk') or [] %}{% set ns.p = ns.p + [[t - (q[0] | int(0)), q[1], q[2]]] %}{% endfor %}
+        {{ {'points': ns.p} | tojson }}
+      entity_category: diagnostic
+      device: *e2008_device
+
+  binary_sensor:
+    - name: "Box battery charging"
+      unique_id: e2008_box_charging
+      state_topic: tele/e2008/state
+      value_template: "{{ 'ON' if value_json.chg else 'OFF' }}"
+      device_class: battery_charging
+      device: *e2008_device
+
+  # State: "home" at home; "None" (payload_reset) when away with a position, so that Home Assistant derives the
+  # zone from the GPS instead of a fixed "not_home"; "not_home" when away without any position.
+  device_tracker:
+    - name: "Position"
+      unique_id: e2008_box_tracker
+      state_topic: tele/e2008/state
+      value_template: >-
+        {% if value_json.loc == 'home' %}home{% elif value_json.lat is not none %}None{% else %}not_home{% endif %}
+      json_attributes_topic: tele/e2008/state
+      json_attributes_template: >-
+        {% if value_json.loc == 'away' and value_json.lat is not none %}
+        {{ {'latitude': value_json.lat, 'longitude': value_json.lon, 'gps_accuracy': value_json.acc_m,
+            'speed_kmh': value_json.spd_kmh, 'fix_age_s': value_json.fix_age_s} | tojson }}
+        {% else %}{}{% endif %}
+      source_type: gps
+      icon: mdi:car
+      device: *e2008_device

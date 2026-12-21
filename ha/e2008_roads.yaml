@@ -1,0 +1,16 @@
+# Optional: roads for the trips card (docs/home-assistant.md). Third Home Assistant package, beside
+# e2008_telemetry.yaml.
+#
+# The points of a trip matched to the roads, and the likely way from the last known position, asked to an OSRM
+# server of your own (server/osrm/) on the machine that runs Home Assistant: the positions never leave it. Called by
+# the card with return_response; fields: kind (match or route), points ("lon,lat;lon,lat;..."), options (query
+# string). Every field is reduced to the characters OSRM needs.
+rest_command:
+  e2008_roads:
+    url: >-
+      http://127.0.0.1:5005/{{ 'match' if kind == 'match' else 'route' }}/v1/driving/{{
+      points | string | regex_replace('[^-0-9.,;]', '') }}?overview=full&geometries=geojson{%
+      set o = options | default('', true) | string | regex_replace('[^-a-z0-9.,;=&]', '') %}{{
+      '&' ~ o if o else '' }}
+    skip_url_encoding: true
+    timeout: 10

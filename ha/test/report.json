@@ -1,0 +1,5 @@
+{"v":1,"fw":"test","boot":1,"bus":"hv","soc":69.0,"soc_age_s":1,"hv_v":391.5,"cabin_c":null,"chg":true,
+ "vbat_mv":3985,"chg_test_mv":null,"rescues":0,"loc":"home","lat":null,"lon":null,"acc_m":null,"spd_kmh":null,
+ "fix_age_s":null,"link":"lte","csq":17,"ts":null,"awake_ms":41250,"fails":0,"deadline_hits":0,"brownouts":0,
+ "resets":0,"rst":null,"lte_stage":"up","lte_reg":1,"lte_http":-1,"lte_fails":0,"wifi_mqtt_fails":0,"gps_ms":1200,
+ "gps_used":11,"gps_view":16,"gps_snr":39,"gps_strong":9,"gps_chars":980,"trk":[]}
