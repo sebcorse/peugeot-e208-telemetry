@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 904 100" width="904" height="100" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t">
+<title id="t">De la voiture à Home Assistant : le boîtier écoute la voiture, et envoie ses rapports par la 4G à votre serveur, qui les passe à Home Assistant</title>
+<style>
+  .b { fill: #f8fafb; stroke: #97a3ac; stroke-width: 1.4 } .p { fill: #e1f1ef; stroke: #0b7a70; stroke-width: 1.8 }
+  .n { font-weight: 700; font-size: 16px; fill: #192127; text-anchor: middle } .s { font-size: 13px; fill: #4a555e; text-anchor: middle }
+  .l { font-size: 13px; fill: #4a555e; text-anchor: middle } .a { fill: none; stroke: #4a555e; stroke-width: 1.8 } .h { fill: #4a555e }
+</style>
+<rect width="904" height="100" rx="8" fill="#fff"/>
+<rect class="b" x="10" y="18" width="150" height="64" rx="9"/><text class="n" x="85" y="46">Voiture</text><text class="s" x="85" y="66">bus CAN, prise OBD</text>
+<rect class="p" x="250" y="18" width="150" height="64" rx="9"/><text class="n" x="325" y="46">Boîtier</text><text class="s" x="325" y="66">ESP32, 4G, GPS</text>
+<rect class="b" x="514" y="18" width="150" height="64" rx="9"/><text class="n" x="589" y="46">Votre serveur</text><text class="s" x="589" y="66">nginx</text>
+<rect class="b" x="744" y="18" width="150" height="64" rx="9"/><text class="n" x="819" y="46">Home Assistant</text><text class="s" x="819" y="66">capteurs, trajets</text>
+<path class="a" d="M165 50 H237"/><path class="h" d="M245 50 l-10 -5 v10 z"/><text class="l" x="203" y="41">écoute seule</text>
+<path class="a" d="M405 50 H501"/><path class="h" d="M509 50 l-10 -5 v10 z"/><text class="l" x="455" y="41">HTTPS par la 4G</text>
+<path class="a" d="M669 50 H731"/><path class="h" d="M739 50 l-10 -5 v10 z"/><text class="l" x="702" y="41">webhook</text>
+</svg>

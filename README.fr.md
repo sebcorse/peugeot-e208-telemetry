@@ -50,13 +50,7 @@ Seule cette page est en français : les guides, le code et ses commentaires sont
 
 ## Comment ça marche
 
-```mermaid
-flowchart LR
-    CAN["Voiture<br/>bus CAN, prise OBD"] -- "écoute seule" --> BOX["Boîtier<br/>ESP32, 4G, GPS"]
-    BOX -- "HTTPS par la 4G" --> WEB["Votre serveur<br/>nginx"]
-    WEB -- webhook --> HA["Home Assistant<br/>et MQTT"]
-    HA --> UI["Capteurs<br/>et carte des trajets"]
-```
+![De la voiture à Home Assistant : le boîtier écoute la voiture, et envoie ses rapports par la 4G à votre serveur, qui les passe à Home Assistant](docs/how-it-works.fr.svg)
 
 Le boîtier dort. Une fois par minute, il se réveille et écoute la voiture une fraction de seconde. Si rien n'a changé, il se
 rendort. Sinon, il cherche sa position, envoie un petit rapport, et regarde si une mise à jour l'attend. Tant que la

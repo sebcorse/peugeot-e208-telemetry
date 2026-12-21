@@ -45,13 +45,7 @@ there too, but nobody has tried it yet: [does this match your car?](#does-this-m
 
 ## How it works
 
-```mermaid
-flowchart LR
-    CAN["Car<br/>CAN bus, OBD port"] -- "listens only" --> BOX["Box<br/>ESP32, 4G, GPS"]
-    BOX -- "HTTPS over 4G" --> WEB["Your server<br/>nginx"]
-    WEB -- webhook --> HA["Home Assistant<br/>and MQTT"]
-    HA --> UI["Sensors<br/>and trips card"]
-```
+![From the car to Home Assistant: the box listens to the car, and reports over 4G to your server, which hands it to Home Assistant](docs/how-it-works.svg)
 
 The box sleeps. Once a minute it wakes up and listens to the car for a fraction of a second. If nothing has changed, it goes
 back to sleep. Otherwise it finds its position, sends one small report, and checks whether an update is waiting. While the
