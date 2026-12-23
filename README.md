@@ -37,11 +37,11 @@ there too, but nobody has tried it yet: [does this match your car?](#does-this-m
   estimate of the battery's health.
 - **Its trips on a map,** day by day, drawn on the roads by a server of your own. Positions stay at home: only the map
   background comes from the Internet.
-- **News when something happens:** a report when the car starts, stops, leaves or comes home, about every ten minutes on
-  the road, and every six hours when it is parked.
+- **News when something happens:** a report when the car starts, stops, leaves or comes home, every minute on the road,
+  and every six hours when it is parked.
 - **A box you can forget:** the car charges its cell each time it is on, and a parked car should not empty it before about
-  55 days. New versions arrive over 4G. One that does not manage to send its first report is undone by itself.
-- **A small data plan:** 7 to 11 MB a month.
+  45 days. New versions arrive over 4G. One that does not manage to send its first report is undone by itself.
+- **A small data plan:** about 20 MB a month for an hour on the road every day.
 
 ## How it works
 
@@ -49,7 +49,7 @@ there too, but nobody has tried it yet: [does this match your car?](#does-this-m
 
 The box sleeps. Once a minute it wakes up and listens to the car for a fraction of a second. If nothing has changed, it goes
 back to sleep. Otherwise it finds its position, sends one small report, and checks whether an update is waiting. While the
-car is on, it stays awake and follows the trip.
+car is on, it stays awake, and on the road it sends its position every minute.
 
 It decodes only what it needs to decide: is the car on, and how full is the battery. The other values travel as raw
 frames, and Home Assistant decodes them. To correct one, you change a template, not the box.
@@ -131,7 +131,7 @@ If you have a LilyGO T-A7670 that restarts when its modem is switched on, see
   its position. The card draws this part dotted.
 - **The box's cell is charged without checking the temperature.** A lithium cell must not be charged below 0 °C, nor above
   45 °C, and no frame giving the cabin's temperature has been found yet.
-- **Some figures are calculated, not measured:** the 55 days of autonomy, and the current drawn in deep sleep.
+- **Some figures are calculated, not measured:** the 45 days of autonomy, and the current drawn in deep sleep.
 - **Some situations have not come up yet:** the rescue charge from the 12 V of a parked car, and the start of the modem after
   hours in the cold.
 - **The battery's health is an estimate,** scaled on one car. With the figures published for

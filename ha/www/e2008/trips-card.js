@@ -35,6 +35,7 @@ const TRIP_MIN_M = 300;          // less is GPS wander, or the car moved in the 
 const STILL_M = 150;             // departure: last point this close to the first; arrival: first this close to the last
 const STEP_M = 40;               // nearer than this to the last point kept: waiting, or GPS wander
 const MATCH_RADIUS_M = 25;       // rough accuracy of a fix given to the road matching
+const END_ROAD_M = 60;           // farther than this from the road matched, a parked car is reached along the roads
 const COLORS = ["#1e88e5", "#e53935", "#43a047", "#fb8c00", "#8e24aa", "#00acc1", "#6d4c41", "#3949ab"];
 const TILES = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0" +
   "&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM_0_19&FORMAT=image/png" +
@@ -224,6 +225,9 @@ function tripsFrom(points, socs) {
 //   before  the way from the last known position to the first point: the quickest one that arrives in the car's
 //           direction. Nobody saw it: a guess, drawn dashed. sBefore: its duration in seconds
 // null fields: not found, the straight lines stay. Throws when the server does not answer.
+// Ends of the line: pathOf leaves out the points near where the car stood, so the line matched stops up to some 150 m
+// short of it. A straight line over that distance cuts across houses and fields: the way to the car follows the roads
+// to the nearest one, then goes straight (a yard, a car park), unless the roads make a long detour.
 async function roadsFor(trip, ask) {
   const at = (lat, lon) => `${lon.toFixed(5)},${lat.toFixed(5)}`;
   const ll = (c) => [c[1], c[0]];
@@ -232,6 +236,8 @@ async function roadsFor(trip, ask) {
   const out = { line: null, dots: null, m: null, before: null, mBefore: null, sBefore: null };
   let goal = [path[0].lat, path[0].lon];
   let bearing = null;
+  let line = null;
+  let m = 0;
   if (path.length > 1) {
     let t = 0;
     const times = path.map((p) => (t = Math.max(Math.round(p.t), t + 1)));
@@ -239,10 +245,10 @@ async function roadsFor(trip, ask) {
       `gaps=ignore&radiuses=${path.map(() => MATCH_RADIUS_M).join(";")}&timestamps=${times.join(";")}`);
     const parts = (r.code === "Ok" && r.matchings) || [];
     const found = (r.code === "Ok" && r.tracepoints) || [];
-    const m = parts.reduce((sum, x) => sum + x.distance, 0);
+    m = parts.reduce((sum, x) => sum + x.distance, 0);
     // Points left out or a way much longer than the points: matched to the wrong roads, straight lines are better.
     if (parts.length && found.filter(Boolean).length >= 0.7 * path.length && m <= 3 * lengthM(path) + 500) {
-      const line = parts.flatMap((x) => x.geometry.coordinates.map(ll));
+      line = parts.flatMap((x) => x.geometry.coordinates.map(ll));
       const ahead = line.find((p) => gap(line[0], p) >= 20);
       if (found[0]) goal = ll(found[0].location);
       if (found[0] && ahead) {
@@ -250,8 +256,6 @@ async function roadsFor(trip, ask) {
         const y = (ahead[1] - line[0][1]) * Math.cos(line[0][0] * k);
         bearing = Math.round((Math.atan2(y, ahead[0] - line[0][0]) / k + 360) % 360) % 360;
       }
-      out.m = m + gap(line[line.length - 1], [b.lat, b.lon]) + (from ? 0 : gap([a.lat, a.lon], line[0]));
-      out.line = [...(from ? [] : [[a.lat, a.lon]]), ...line, [b.lat, b.lon]];
       out.dots = path.map((p, i) => (found[i] ? ll(found[i].location) : [p.lat, p.lon]));
     }
   }
@@ -264,6 +268,26 @@ async function roadsFor(trip, ask) {
       out.mBefore = r.routes[0].distance;
       out.sBefore = r.routes[0].duration;
     }
+  }
+  if (line) {
+    // The way between the line and where the car stood: [points], its length; on the roads, or the straight line.
+    const toCar = async (p, q) => {
+      const straight = gap(p, q);
+      if (straight > END_ROAD_M) {
+        const r = await ask("route", `${at(p[0], p[1])};${at(q[0], q[1])}`, "");
+        const w = r.code === "Ok" && r.routes && r.routes[0];
+        const c = w && w.geometry && w.geometry.coordinates.length ? w.geometry.coordinates.map(ll) : null;
+        if (c && w.distance <= 3 * straight + 200) {
+          const pts = [p, ...c, q];
+          return { pts, m: gap(p, c[0]) + w.distance + gap(c[c.length - 1], q) };
+        }
+      }
+      return { pts: [p, q], m: straight };
+    };
+    const head = from ? null : await toCar([a.lat, a.lon], line[0]);
+    const tail = await toCar(line[line.length - 1], [b.lat, b.lon]);
+    out.m = m + tail.m + (head ? head.m : 0);
+    out.line = [...(head ? head.pts.slice(0, -1) : []), ...line, ...tail.pts.slice(1)];
   }
   return out;
 }
@@ -488,13 +512,20 @@ class E2008TripsCard extends CardBase {
     this._root.querySelector(".prev").disabled = !days.some((d) => d < day);
     this._root.querySelector(".next").disabled = !(days.some((d) => d > day) || day < today);
     const trips = (this._byDay && this._byDay.get(day)) || [];
+    trips.forEach((t) => {
+      if (!t.roads) t.roads = this._roadCache.get(roadKey(t));    // the trips that did not change
+    });
+    const ask = Boolean(this._config.roads) && trips.some((t) => !t.roads);
+    // A new report of the day on screen, once a minute during a trip: the former drawing stays until the roads answer
+    // (no straight lines for a moment), and the map where it was put by hand.
+    const later = ask && Boolean(keepFocus) && this._shownDay === day;
     const summary = this._root.querySelector(".summary");
     if (this._windowStart && fromKey(day) < this._windowStart) {
       summary.textContent = this._t.tooOld(KEEP_DAYS, this._windowStart.toLocaleDateString(this._t.locale));
     } else if (!trips.length) {
       summary.textContent = this._byDay ? this._t.noTrip : this._t.loading;
-    } else {
-      summary.textContent = "";              // filled below, with the roads when they are known already
+    } else if (!later) {
+      this._summarize(trips);
     }
     try {
       await this._ensureMap();
@@ -502,13 +533,11 @@ class E2008TripsCard extends CardBase {
       this._status(this._t.noMap + ((err && err.message) || err));
       return;
     }
-    trips.forEach((t) => {
-      if (!t.roads) t.roads = this._roadCache.get(roadKey(t));    // after a new report: no flicker
-    });
-    this._summarize(trips);
-    this._draw(trips);
-    this._renderList(trips);
-    if (this._config.roads && trips.some((t) => !t.roads)) await this._addRoads(day, trips);
+    if (!later) {
+      this._draw(trips, keepFocus && this._moved);
+      this._renderList(trips);
+    }
+    if (ask) await this._addRoads(day, trips);
   }
 
   _summarize(trips) {
@@ -520,7 +549,7 @@ class E2008TripsCard extends CardBase {
       `${this._t.trips(trips.length)} · ${this._dec(km, 1)} km · ${duration(s)}`;
   }
 
-  // The straight lines are on the map already: the roads replace them as soon as they are known.
+  // The straight lines, or the drawing of the report before, are on the map: the roads replace them once known.
   async _addRoads(day, trips) {
     const seq = this._seq;
     const [domain, service] = this._config.roads.split(".");
@@ -585,6 +614,8 @@ class E2008TripsCard extends CardBase {
 
   _draw(trips, keepView) {
     const L = window.L;
+    this._shown = trips;
+    this._shownDay = this._day;
     this._layer.clearLayers();
     trips.forEach((trip, i) => {
       const color = COLORS[i % COLORS.length];
@@ -619,7 +650,9 @@ class E2008TripsCard extends CardBase {
       if (!keepView) this._fit(this._focused != null && trips[this._focused] ? [trips[this._focused]] : trips);
     } else if (!this._everFitted && this._points && this._points.length) {
       const p = this._points[this._points.length - 1];
+      this._fitting = true;
       this._map.setView([p.lat, p.lon], 12);   // a day without trips: where the car was last seen
+      this._fitting = false;
     }
   }
 
@@ -635,7 +668,7 @@ class E2008TripsCard extends CardBase {
   }
 
   _fitCurrent() {
-    const trips = (this._byDay && this._byDay.get(this._day)) || [];
+    const trips = this._shown || [];
     if (trips.length) this._fit(this._focused != null && trips[this._focused] ? [trips[this._focused]] : trips);
   }
 
@@ -651,7 +684,7 @@ class E2008TripsCard extends CardBase {
   }
 
   _focus(i) {
-    const trips = (this._byDay && this._byDay.get(this._day)) || [];
+    const trips = this._shown || [];
     if (!trips[i]) return;
     this._focused = this._focused === i ? null : i;
     this._styleTrips(trips);

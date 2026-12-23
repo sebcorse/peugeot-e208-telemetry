@@ -15,19 +15,30 @@ struct PersistState {
   int64_t  lastWakeAt;         // time() at the previous wake: detects a clock that went backwards
   // Last valid 0x5C3 reading
   bool     socKnown;
+  // Switching the modem on (src/switch_on.h): where it stands, written before each step
+  uint8_t  powerStep;          // switchon::Step
+  uint8_t  cellAttempt;        // policy::Attempt: the 4G attempt under way, kAttemptNone between attempts
+  uint8_t  quickRetry;         // armed at the boot after a brown-out that cut an attempt: the next wake tries again
   float    socPct;
   float    packV;              // NAN if the voltage field was not plausible
   uint32_t chargeSince;        // time() when the buck went on, 0 = off
   int64_t  socAt;              // time() of the reading
-  int64_t  unused48;           // free, kept for the layout
+  // Live (policy::keepLive)
+  bool     live;               // 4G kept up between two cycles. Found set at boot: that mode ended badly
+  uint8_t  liveCrashes;
+  uint16_t quickRetries;       // reports tried again a minute after a brown-out (saturates)
+  uint32_t liveCrashAt;        // time() of the last one, 0 = none
   // Last cabin temperature
   bool     cabinKnown;
+  uint8_t  resetStep;          // switchon::Step at the last abnormal reset (switchon::kStepUnknown)
+  uint8_t  topUpPaused;        // a top-up browned the box out: none until a switch-on gets through
   float    cabinC;
   int64_t  cabinAt;
   // Last GPS fix
   bool     fixKnown;
   uint8_t  rescueLowWakes;
   uint16_t rescueCount;
+  uint32_t railOffAt;          // time() when the modem rail last went off, 0 = unknown
   double   lat;
   double   lon;
   float    speedKmh;
@@ -45,6 +56,8 @@ struct PersistState {
   uint8_t  cellFailStreak;
   bool     rescueOn;           // rescue charge running
   uint8_t  idleReports;        // policy::nextIdleReports
+  uint16_t railRestS;          // how long the rail had been off before its latest switch-on, s (switchon::kRestUnknown)
+  uint16_t resetRestS;         // same, for the switch-on that the last abnormal reset cut short
   int64_t  lastCellAttemptAt;
   // Wi-Fi fast reconnect (BSSID + channel of the home AP)
   bool     wifiCacheValid;
@@ -53,6 +66,7 @@ struct PersistState {
   // Wall clock
   bool     clockSynced;
   bool     clockAttempted;
+  uint16_t quickRetriesFailed; // ...of which failed: cut short again, or not sent (saturates)
   int64_t  lastClockSyncAt;
   int64_t  lastClockAttemptAt;
   // Module battery

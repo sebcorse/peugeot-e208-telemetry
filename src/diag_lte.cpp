@@ -22,6 +22,7 @@
 #include "ota.h"
 #include "power.h"
 #include "rail.h"
+#include "switch_on.h"
 
 namespace diag {
 
@@ -366,6 +367,7 @@ void step(Step s) {
 static void switchOn(void (*on)(), const char* what) {
   Ring& r = ring();
   TrialRec& t = r.rec[r.cur];
+  switchon::railUp();                        // the trial's own soft start comes first: its step, its rest (rail off)
   adcInit();
   const uint8_t variant = t.variant;
   const uint8_t level = t.bodLevel;
@@ -446,14 +448,15 @@ void noteGps(bool fix, uint32_t waitedMs) {
   barrier();
 }
 
-void railState(bool on) {
+// timeKnown false: the deadline handler, which may not read the clock (power.cpp, modemSafe()); the off time unknown.
+void railState(bool on, bool timeKnown) {
   Ring& r = ring();
   if (!valid(r)) return;
   if (on) {
     r.railOn = 1;
   } else if (r.railOn) {
     r.railOn = 0;
-    r.railOffAt = time(nullptr);
+    r.railOffAt = timeKnown ? time(nullptr) : 0;
   }
 }
 

@@ -32,6 +32,7 @@ void outRelease(int pin, int level);
 void modemRailOn(bool soft = true);   // the deadline then knows the modem may be running
 void gpsRailOn(bool soft = true);     // for the GPS only, modem off (see power.cpp)
 void modemSafe();                 // rail off, PWRKEY and RESET released; all three held
+void railTopUp();                 // rail off: its capacitors topped up, by the pulses of a switch-on alone
 
 // Deep sleep; also clears the crash streak (this wake cycle went to its end).
 [[noreturn]] void deepSleep(uint32_t seconds);

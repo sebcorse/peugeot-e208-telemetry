@@ -62,11 +62,24 @@ On USB nothing of this shows: USB power keeps the modem's supply on, whatever IO
 ## What is not known
 
 - **Other conditions.** The trials ran after 10 minutes off, indoors, with a well charged cell. Hours off, a cold cell or
-  a nearly empty one were not tried. The `brownouts` counter of the reports is there to tell.
+  a nearly empty one were not tried. In the car, parked outside, one night of December (about 8 °C), five switch-ons on
+  the cell alone browned out in a row: the first 11 minutes after the previous one, the others after one to four hours.
+  In the morning, with the car on, a switch-on a minute after a brown-out went through. The cause is not known: the
+  length of the rest, the cold, or both. The reports now say how long the rail had rested before each switch-on and
+  where a reset stopped one (`rail_rest_s`, `rst_step`, `rst_rest_s`:
+  [docs/firmware.md](firmware.md#switching-the-modem-on)).
 - **Other boards.** This is one board. Rikests had fourteen, and they did not all behave alike.
 
-So the firmware also assumes that a reset can still happen: a brown-out counts as a failed attempt, the next start uses
-neither the modem nor the GPS, and three in a row put the box to sleep for an hour.
+So since 0.3.19 the rail's capacitors are topped up at every wake, a minute apart, by the five pulses alone, the rail
+staying off: no switch-on starts with them empty. The pulses charge them less than a full switch-on does, and how much
+they still hold a minute later was not measured: this is not quite the second row of the table (off for two minutes
+after being up), but much closer to it than hours of rest.
+
+And the firmware still assumes that a reset can happen: a brown-out counts as a failed attempt, the next start uses
+neither the modem nor the GPS, and three in a row put the box to sleep for an hour. A report that a brown-out cut short
+as the rail went up is tried again at the next wake, a minute later, once, while the capacitors that the failed
+switch-on charged are not empty yet (the third row). Whether all this holds is in the reports: `rail_topup`,
+`retry_1min`, `retry_1min_failed`.
 
 Two ideas that do not help here: charging the cell from the car at that moment (the board's power connector feeds the
 charger, not the supply that dips) and switching the brown-out detector off (reported in the same issue to leave the
@@ -81,7 +94,7 @@ last trials travel with every report, in a `dg` field. When the campaign is over
 
 ```
 pio run -e t-a7670g-diag -t upload                 # or, over the air, under a version newer than the box's own:
-tools/ota_publish.sh t-a7670g-diag 0.3.18
+tools/ota_publish.sh t-a7670g-diag 0.3.20
 
 tools/diag_report.py                               # the trials of the last report, as a table
 ```

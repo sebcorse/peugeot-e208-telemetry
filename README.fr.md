@@ -42,11 +42,11 @@ Seule cette page est en français : les guides, le code et ses commentaires sont
 - **Ses trajets sur une carte,** jour par jour, dessinés sur les routes par un serveur à vous. Les positions restent chez
   vous : seul le fond de carte vient d'Internet.
 - **Des nouvelles quand il se passe quelque chose :** un rapport quand la voiture démarre, s'arrête, part de la maison ou y
-  revient, environ toutes les dix minutes sur la route, et toutes les six heures quand elle est garée.
+  revient, toutes les minutes sur la route, et toutes les six heures quand elle est garée.
 - **Un boîtier qu'on oublie :** la voiture recharge son accu chaque fois qu'elle est allumée, et une voiture garée ne
-  devrait pas le vider avant 55 jours environ. Les nouvelles versions arrivent par la 4G. Si l'une d'elles n'arrive pas à
+  devrait pas le vider avant 45 jours environ. Les nouvelles versions arrivent par la 4G. Si l'une d'elles n'arrive pas à
   envoyer son premier rapport, elle est annulée toute seule.
-- **Un petit forfait suffit :** 7 à 11 Mo par mois.
+- **Un petit forfait suffit :** environ 20 Mo par mois pour une heure de route par jour.
 
 ## Comment ça marche
 
@@ -54,7 +54,7 @@ Seule cette page est en français : les guides, le code et ses commentaires sont
 
 Le boîtier dort. Une fois par minute, il se réveille et écoute la voiture une fraction de seconde. Si rien n'a changé, il se
 rendort. Sinon, il cherche sa position, envoie un petit rapport, et regarde si une mise à jour l'attend. Tant que la
-voiture est allumée, il reste éveillé et suit le trajet.
+voiture est allumée, il reste éveillé, et sur la route il envoie sa position toutes les minutes.
 
 Il ne décode que ce dont il a besoin pour décider : la voiture est-elle allumée, et où en est sa batterie. Les autres
 valeurs voyagent en trames brutes, et c'est Home Assistant qui les décode. Pour en corriger une, on change un modèle dans
@@ -138,7 +138,7 @@ Votre LilyGO T-A7670 redémarre quand son modem s'allume ? Voyez
   doit trouver sa position. La carte dessine cette partie en pointillés.
 - **L'accu du boîtier est chargé sans contrôle de la température.** Un accu lithium-ion ne doit pas être chargé sous 0 °C, ni
   au-dessus de 45 °C, et aucune trame donnant la température de l'habitacle n'a encore été trouvée.
-- **Certains chiffres sont calculés, pas mesurés :** les 55 jours d'autonomie et la consommation en veille.
+- **Certains chiffres sont calculés, pas mesurés :** les 45 jours d'autonomie et la consommation en veille.
 - **Certaines situations ne se sont pas encore présentées :** la recharge de secours sur le 12 V d'une voiture garée, et
   l'allumage du modem après des heures dans le froid.
 - **La santé de la batterie est une estimation,** étalonnée sur une seule voiture. Avec les chiffres publiés pour

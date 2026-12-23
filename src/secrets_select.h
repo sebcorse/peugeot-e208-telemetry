@@ -1,6 +1,8 @@
-// The installation's values: include/secrets.h, or the placeholders of the example.
+// The installation's values: include/secrets.h, or the placeholders of the example (the host tests always use those).
 #pragma once
-#if __has_include("secrets.h")
+#if defined(PIO_UNIT_TESTING)
+#include "secrets.example.h"
+#elif __has_include("secrets.h")
 #include "secrets.h"
 #else
 #warning "include/secrets.h missing: building with the placeholders of include/secrets.example.h"

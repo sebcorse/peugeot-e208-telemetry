@@ -67,6 +67,21 @@ inline bool add(Buffer& b, int64_t t, double lat, double lon, float accM, bool s
   return true;
 }
 
+// The fastest pace between two points in a row, km/h. It tells a car that moves from one standing still under a roof,
+// whose wandering GPS makes points too (never faster than 5 km/h that way in a garage, an hour and a half of it).
+inline float fastestKmh(const Buffer& b) {
+  float best = 0.0f;
+  for (uint16_t i = 1; i < b.n; i++) {
+    const Point& p = b.p[i - 1];
+    const Point& q = b.p[i];
+    if (q.t <= p.t) continue;
+    const float kmh = geo::distanceM(p.lat5 / 1e5, p.lon5 / 1e5, q.lat5 / 1e5, q.lon5 / 1e5) * 3.6f /
+                      static_cast<float>(q.t - p.t);
+    if (kmh > best) best = kmh;
+  }
+  return best;
+}
+
 // The clock was set or rebased: the stored times follow, as the state's (stateShiftTimestamps).
 inline void shift(Buffer& b, int64_t deltaS) {
   for (uint16_t i = 0; i < b.n; i++) b.p[i].t += deltaS;

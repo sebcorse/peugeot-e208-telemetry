@@ -24,7 +24,10 @@ static const policy::Config kCfg = {
     4000, 3900,        // charge ceiling: buck off at ~80 %, allowed again below ~70 %
     3450, 1800, 600,   // low cell: no 4G below, unless charged by the car for 30 min; wakes 10 min apart
     600, 3600, 4,      // bus waking up / falling asleep without HV: 10 min apart, an hour after 4 in a row
+    30,                // the car moves: a report per cycle, at least 30 s apart
 };
+
+static const policy::LiveConfig kLive = {300, 3600, 3, 15, 2, 86400};
 
 static const policy::RescueConfig kRescue = {3500, 3800, 7200, 3 * 86400, 3, 11, 14};
 
@@ -117,7 +120,8 @@ static void test_ceiling_over_several_wakes() {
 // ---------------------------------------------------------------- publish rule
 
 static policy::PublishState quiet() {
-  return policy::PublishState{true, false, Bus::Asleep, Bus::Asleep, false, true, 46.1f, true, 46.1f, 600, false, 0};
+  return policy::PublishState{true, false, Bus::Asleep, Bus::Asleep, false, true, 46.1f, true, 46.1f, 600, false, 0,
+                              false};
 }
 
 static void test_publish_only_when_something_changed() {
@@ -134,10 +138,10 @@ static void test_publish_only_when_something_changed() {
   s = quiet(); s.sinceLastPublishS = 12 * 3600;  TEST_ASSERT_TRUE(policy::shouldPublish(s, kCfg));   // heartbeat
 }
 
-// Car on: the module is awake and runs a cycle every minute; SOC changes go out at the 10 min pace,
+// Car on, standing still: the module is awake and runs a cycle every minute; SOC changes go out at the 10 min pace,
 // everything else at once.
 static policy::PublishState driving() {
-  return policy::PublishState{true, false, Bus::HvUp, Bus::HvUp, false, true, 46.1f, true, 46.1f, 60, true, 0};
+  return policy::PublishState{true, false, Bus::HvUp, Bus::HvUp, false, true, 46.1f, true, 46.1f, 60, true, 0, false};
 }
 
 static void test_publish_pace_while_the_car_is_on() {
@@ -151,6 +155,40 @@ static void test_publish_pace_while_the_car_is_on() {
   s = driving(); s.bus = Bus::Awake;                     TEST_ASSERT_TRUE(policy::shouldPublish(s, kCfg));   // switched off
   s = driving(); s.pending = true;                       TEST_ASSERT_TRUE(policy::shouldPublish(s, kCfg));
   s = driving(); s.socPublishedKnown = false;            TEST_ASSERT_TRUE(policy::shouldPublish(s, kCfg));
+}
+
+// On the road: every cycle, whether the SOC changed or not.
+static void test_publish_every_cycle_while_the_car_moves() {
+  policy::PublishState s = driving(); s.moved = true;      TEST_ASSERT_TRUE(policy::shouldPublish(s, kCfg));
+  s = driving(); s.moved = true; s.sinceLastPublishS = 30; TEST_ASSERT_TRUE(policy::shouldPublish(s, kCfg));
+  s = driving(); s.moved = true; s.sinceLastPublishS = 29; TEST_ASSERT_FALSE(policy::shouldPublish(s, kCfg));
+  s = quiet(); s.moved = true;                             TEST_ASSERT_FALSE(policy::shouldPublish(s, kCfg));  // car off
+}
+
+// The 4G stays up from the report that shows the car on until it has stood still for a while.
+static policy::Live following() { return policy::Live{true, true, true, 0, 0, 20, 600}; }
+
+static void test_live_while_the_car_moves() {
+  policy::Live l = following();                TEST_ASSERT_TRUE(policy::keepLive(l, kLive));
+  l = following(); l.stillForS = 299;          TEST_ASSERT_TRUE(policy::keepLive(l, kLive));    // a long red light
+  l = following(); l.stillForS = 300;          TEST_ASSERT_FALSE(policy::keepLive(l, kLive));   // waiting, charging
+  l = following(); l.stillForS = 0xFFFFFFFFu;  TEST_ASSERT_FALSE(policy::keepLive(l, kLive));   // not seen to move yet
+  l = following(); l.carOn = false;            TEST_ASSERT_FALSE(policy::keepLive(l, kLive));
+  l = following(); l.linkUp = false;           TEST_ASSERT_FALSE(policy::keepLive(l, kLive));
+  l = following(); l.fails = 2;                TEST_ASSERT_TRUE(policy::keepLive(l, kLive));
+  l = following(); l.fails = 3;                TEST_ASSERT_FALSE(policy::keepLive(l, kLive));   // modem from scratch
+  l = following(); l.noNetwork = 14;           TEST_ASSERT_TRUE(policy::keepLive(l, kLive));    // a dead zone
+  l = following(); l.noNetwork = 15;           TEST_ASSERT_FALSE(policy::keepLive(l, kLive));
+  l = following(); l.liveForS = 3600;          TEST_ASSERT_FALSE(policy::keepLive(l, kLive));   // fresh start
+  l = following(); l.allowed = false;          TEST_ASSERT_FALSE(policy::keepLive(l, kLive));
+}
+
+static void test_live_is_given_up_if_it_crashes() {
+  TEST_ASSERT_TRUE(policy::liveAllowed(0, 0, kLive));
+  TEST_ASSERT_TRUE(policy::liveAllowed(1, 5, kLive));
+  TEST_ASSERT_FALSE(policy::liveAllowed(2, 5, kLive));
+  TEST_ASSERT_FALSE(policy::liveAllowed(2, 86399, kLive));
+  TEST_ASSERT_TRUE(policy::liveAllowed(2, 86400, kLive));
 }
 
 static void test_link_comes_up_whenever_hv_is_up() {
@@ -330,6 +368,47 @@ static void test_cell_backoff() {
   TEST_ASSERT_TRUE(policy::cellAttemptAllowed(true, 9, 0, kCfg));              // charging: free energy
 }
 
+// A report cut short by a brown-out as the rail went up: the boot right after it does nothing, the next wake tries
+// again, once. Arguments: abnormal, brownout, atSwitchOn, wasArmed, unfinished.
+static void test_quick_retry_after_a_brown_out() {
+  using policy::kAttemptNone;
+  using policy::kAttemptNormal;
+  using policy::kAttemptQuick;
+  using policy::quickRetryAtBoot;
+  policy::QuickRetry q = quickRetryAtBoot(true, true, true, false, kAttemptNormal);   // the boot after the brown-out
+  TEST_ASSERT_FALSE(q.now);
+  TEST_ASSERT_TRUE(q.armed);
+  TEST_ASSERT_FALSE(q.cut);
+  q = quickRetryAtBoot(false, false, false, true, kAttemptNone);                     // the next wake
+  TEST_ASSERT_TRUE(q.now);
+  TEST_ASSERT_FALSE(q.armed);
+  TEST_ASSERT_FALSE(q.cut);
+  q = quickRetryAtBoot(true, true, true, false, kAttemptQuick);                      // that retry cut short in its turn
+  TEST_ASSERT_FALSE(q.now);
+  TEST_ASSERT_FALSE_MESSAGE(q.armed, "the back-off goes on");
+  TEST_ASSERT_TRUE(q.cut);
+  q = quickRetryAtBoot(true, false, false, false, kAttemptQuick);                    // ...by a panic
+  TEST_ASSERT_FALSE(q.armed);
+  TEST_ASSERT_TRUE(q.cut);
+  q = quickRetryAtBoot(false, false, false, false, kAttemptQuick);                   // ...by the deadline
+  TEST_ASSERT_FALSE(q.armed);
+  TEST_ASSERT_TRUE(q.cut);
+  q = quickRetryAtBoot(true, false, true, false, kAttemptNormal);                    // a panic is no brown-out
+  TEST_ASSERT_FALSE(q.now);
+  TEST_ASSERT_FALSE(q.armed);
+  TEST_ASSERT_FALSE(q.cut);
+  q = quickRetryAtBoot(true, true, false, false, kAttemptNormal);                    // a brown-out, the rail up already
+  TEST_ASSERT_FALSE_MESSAGE(q.armed, "the modem's peaks: a minute changes nothing");
+  q = quickRetryAtBoot(true, true, true, false, kAttemptNone);                       // a brown-out outside any report
+  TEST_ASSERT_FALSE(q.armed);
+  q = quickRetryAtBoot(true, true, true, true, kAttemptNone);                        // armed, then another brown-out
+  TEST_ASSERT_FALSE(q.now);
+  TEST_ASSERT_FALSE(q.armed);
+  q = quickRetryAtBoot(true, false, false, true, kAttemptNone);                      // armed, then a crash
+  TEST_ASSERT_FALSE_MESSAGE(q.now, "never a third abnormal reset in a row");
+  TEST_ASSERT_FALSE(q.armed);
+}
+
 static void test_sleep_cadence() {
   TEST_ASSERT_EQUAL_UINT32(3600, policy::nextSleepS(Bus::Asleep, false, false, false, 0, false, kCfg));
   TEST_ASSERT_EQUAL_UINT32(600, policy::nextSleepS(Bus::HvUp, true, false, false, 0, false, kCfg));    // car supplies us,
@@ -371,6 +450,24 @@ static void test_trace_ignores_gps_wander() {
   TEST_ASSERT_FALSE(trace::add(b, 120, north(185), 0.0, 20.0f, false, 0.0f, kTrace));  // HDOP 4: 40 m needed
   TEST_ASSERT_TRUE(trace::add(b, 120, north(195), 0.0, 20.0f, false, 0.0f, kTrace));
   TEST_ASSERT_EQUAL_UINT16(3, b.n);
+}
+
+// Same steps as the ones seen on the car: standing still in a garage, then a slow street.
+static void test_trace_pace_tells_a_trip_from_wander() {
+  trace::Buffer b;
+  trace::clear(b, kTrace);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, trace::fastestKmh(b));
+  trace::add(b, 0, north(0), 0.0, 5.0f, true, 4.0f, kTrace);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, trace::fastestKmh(b));
+  trace::add(b, 61, north(77), 0.0, 5.0f, true, 4.0f, kTrace);
+  trace::add(b, 118, north(33), 0.0, 5.0f, true, 4.0f, kTrace);
+  trace::add(b, 380, north(62), 0.0, 5.0f, true, 4.0f, kTrace);
+  TEST_ASSERT_EQUAL_UINT16(4, b.n);
+  TEST_ASSERT_FLOAT_WITHIN(0.2f, 4.5f, trace::fastestKmh(b));
+  trace::add(b, 410, north(192), 0.0, 5.0f, true, 16.0f, kTrace);                      // 130 m in 30 s
+  TEST_ASSERT_FLOAT_WITHIN(0.2f, 15.6f, trace::fastestKmh(b));
+  trace::clear(b, kTrace);                                                             // sent with a report
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, trace::fastestKmh(b));
 }
 
 static void test_trace_full_halves_and_slows_down() {
@@ -781,6 +878,9 @@ int main(int, char**) {
   RUN_TEST(test_ceiling_over_several_wakes);
   RUN_TEST(test_publish_only_when_something_changed);
   RUN_TEST(test_publish_pace_while_the_car_is_on);
+  RUN_TEST(test_publish_every_cycle_while_the_car_moves);
+  RUN_TEST(test_live_while_the_car_moves);
+  RUN_TEST(test_live_is_given_up_if_it_crashes);
   RUN_TEST(test_link_comes_up_whenever_hv_is_up);
   RUN_TEST(test_awake_only_while_the_car_is_on);
   RUN_TEST(test_distance);
@@ -795,9 +895,11 @@ int main(int, char**) {
   RUN_TEST(test_rescue_ends);
   RUN_TEST(test_rescue_is_bounded_for_the_car);
   RUN_TEST(test_cell_backoff);
+  RUN_TEST(test_quick_retry_after_a_brown_out);
   RUN_TEST(test_sleep_cadence);
   RUN_TEST(test_trace_point_when_due_and_moved);
   RUN_TEST(test_trace_ignores_gps_wander);
+  RUN_TEST(test_trace_pace_tells_a_trip_from_wander);
   RUN_TEST(test_trace_full_halves_and_slows_down);
   RUN_TEST(test_trace_shift_and_garbage);
   RUN_TEST(test_trace_json);

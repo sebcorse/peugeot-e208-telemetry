@@ -110,7 +110,8 @@ test("roads: matched line, dots on the road, assumed departure in the car's dire
   const t = trip();
   const { ask, calls } = server();
   t.roads = await roadsFor(t, ask);
-  assert.deepEqual(calls.map((c) => c.kind), ["match", "route"]);
+  // The third: the way to the parked car, 64 m from the line's end; the fake roads make it far too long, so straight.
+  assert.deepEqual(calls.map((c) => c.kind), ["match", "route", "route"]);
   assert.equal(calls[0].points.split(";").length, t.path.length);
   assert.match(calls[0].options, /^gaps=ignore&radiuses=25(;25)*&timestamps=40000;40030;40060/);
   assert.equal(calls[1].options, "bearings=;90,60");         // heading east
@@ -132,8 +133,53 @@ test("roads: no route in that direction, asked again without it", async () => {
   const { ask, calls } = server({ route: (p, o) => (o ? { code: "NoSegment" }
     : { code: "Ok", routes: [{ distance: 1, duration: 2, geometry: { coordinates: [[0, 45]] } }] }) });
   t.roads = await roadsFor(t, ask);
-  assert.deepEqual(calls.map((c) => c.options.slice(0, 8)), ["gaps=ign", "bearings", ""]);
+  assert.deepEqual(calls.slice(0, 3).map((c) => c.options.slice(0, 8)), ["gaps=ign", "bearings", ""]);
   assert.equal(t.roads.sBefore, 2);
+});
+
+// The return of 22/12: the line matched stops 139 m short of the parked car (pathOf left out the last points); the
+// straight line cut across. A road runs north from the line's end, the car stands 36 m east of it.
+test("roads: the parked car is reached along the road, not straight across", async () => {
+  const pts = [pt(1000, 0, 0), pt(1030, 300, 0), pt(1060, 600, 0), pt(1090, 900, 0), pt(1120, 900, 80),
+    pt(1150, 936, 130), pt(2000, 936, 135)];
+  const t = tripsFrom(pts, [])[0];
+  const end = t.path[t.path.length - 1];
+  const viaRoad = (points) => {
+    const [p, q] = points.split(";").map((x) => x.split(",").map(Number));
+    return { code: "Ok", routes: [{ distance: 175, duration: 30,
+      geometry: { coordinates: [p, [p[0], q[1]]] } }] };       // north along the road, up to level with the car
+  };
+  const { ask, calls } = server({ route: viaRoad, match: (p) => {
+    const c = p.split(";").map((x) => x.split(",").map(Number));
+    return { code: "Ok", tracepoints: c.map((location) => ({ location })), matchings: [{ distance: 900, geometry: { coordinates: c } }] };
+  } });
+  t.roads = await roadsFor(t, ask);
+  assert.equal(t.from, null);
+  near(distM(end, t.b), 140, 2);
+  assert.deepEqual(calls.map((c) => c.kind), ["match", "route"]);  // the start is on the line: no way to ask for
+  const line = t.roads.line;
+  assert.deepEqual(line.at(-1), [t.b.lat, t.b.lon]);
+  // The last straight piece is the yard, not the 139 m across.
+  near(distM({ lat: line.at(-2)[0], lon: line.at(-2)[1] }, t.b), 36, 2);
+  near(t.roads.m, 900 + 175 + 36, 2);
+
+  // A long detour by the roads: the straight line is better. A car close to the line: nothing asked.
+  for (const [route, kinds] of [[() => ({ code: "Ok", routes: [{ distance: 5000, duration: 600,
+    geometry: { coordinates: [[0, 45], [0.01, 45]] } }] }), ["match", "route"]], [() => ({ code: "NoRoute" }), ["match", "route"]]]) {
+    const s = server({ route, match: (p) => {
+      const c = p.split(";").map((x) => x.split(",").map(Number));
+      return { code: "Ok", tracepoints: c.map((location) => ({ location })), matchings: [{ distance: 900, geometry: { coordinates: c } }] };
+    } });
+    const u = tripsFrom(pts, [])[0];
+    u.roads = await roadsFor(u, s.ask);
+    assert.deepEqual(s.calls.map((c) => c.kind), kinds);
+    near(distM({ lat: u.roads.line.at(-2)[0], lon: u.roads.line.at(-2)[1] }, end), 0, 1);  // straight from the line
+    near(u.roads.m, 900 + distM(end, u.b), 1);
+  }
+  const close = tripsFrom([pt(1000, 0, 0), pt(1030, 300, 0), pt(1060, 600, 0), pt(1090, 900, 0), pt(1120, 940, 0)], [])[0];
+  const s = server();
+  close.roads = await roadsFor(close, s.ask);
+  assert.deepEqual(s.calls.map((c) => c.kind), ["match"]);
 });
 
 test("roads: no match, a way much too long or too many points left out keep the straight lines", async () => {

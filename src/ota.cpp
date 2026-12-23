@@ -237,35 +237,63 @@ bool applyFromWifi(const String& m, uint16_t vbatMv) {
 }
 
 #if OTA_LTE
-// --- LTE: HTTPS through the modem, byte ranges of OTA_LTE_CHUNK (the modem caches each response)
-static bool downloadLte(const Offer& o) {
+// --- LTE: HTTPS through the modem, byte ranges of OTA_LTE_CHUNK (the modem caches each response). A piece that does
+// not come whole (dead zone, change of cell, connection cut) is asked for again in the same 4G session, from the first
+// byte missing: what is written stays written.
+static constexpr uint32_t kLteMaxMs = (OTA_LTE_TIME_S - OTA_LTE_RESERVE_S) * 1000u;   // no new request after that
+
+// After a failed piece: a pause, then the network, waited for as long as the download may last.
+static bool linkBack(uint32_t t0) {
+  for (;;) {
+    const uint32_t used = millis() - t0 + OTA_RETRY_WAIT_MS;
+    if (used >= kLteMaxMs) return false;
+    delay(OTA_RETRY_WAIT_MS);
+    if (netcell::up(kLteMaxMs - used, OTA_MODEM_BUSY_MS).up) return true;
+    if (!netcell::connected()) return false;            // the modem no longer answers: the caller switches it off
+  }
+}
+
+static bool downloadLte(const Offer& o, uint32_t t0) {
   SlotWriter w;
   if (!w.begin(o.size)) return false;
-  for (uint32_t from = 0; from < o.size;) {
+  uint8_t fails = 0;                                    // requests in a row without one more byte
+  while (w.got() < o.size) {
+    if (millis() - t0 >= kLteMaxMs) break;
+    const uint32_t from = w.got();
     const uint32_t to = (o.size - from > OTA_LTE_CHUNK ? from + OTA_LTE_CHUNK : o.size) - 1;
     uint32_t len = 0;
     const int code = netcell::httpsGet(o.url.c_str(), from, to, &len);
-    const bool whole = code == 200 && from == 0 && len == o.size;     // server ignored the range
-    if (!(code == 206 && len == to - from + 1) && !whole) {
+    const bool good = (code == 206 && len == to - from + 1) ||
+                      (code == 200 && from == 0 && len == o.size);    // server ignored the range
+    if (!good) {
       LOGF("OTA: LTE GET bytes %u-%u answered %d (%u bytes)", static_cast<unsigned>(from),
            static_cast<unsigned>(to), code, static_cast<unsigned>(len));
-      netcell::httpsDone();
-      return false;
     }
-    for (uint32_t off = 0; off < len;) {
+    for (uint32_t off = 0; good && off < len;) {
       const uint32_t n = len - off > 1024 ? 1024 : len - off;
       const int r = netcell::httpsRead(off, s_buf, n);
-      if (r <= 0 || !w.write(s_buf, static_cast<size_t>(r))) {
+      if (r <= 0) {
         LOGF("OTA: LTE read failed at byte %u", static_cast<unsigned>(from + off));
+        break;
+      }
+      if (!w.write(s_buf, static_cast<size_t>(r))) {
+        LOGF("OTA: flash write error at byte %u", static_cast<unsigned>(from + off));
         netcell::httpsDone();
         return false;
       }
       off += static_cast<uint32_t>(r);
     }
     netcell::httpsDone();
-    from += len;
+    if (good && w.got() == from + len) {
+      fails = 0;
+      continue;
+    }
+    if (code >= 400 && code < 500) break;               // refused by the server: the offer is gone
+    fails = w.got() > from ? 1 : fails + 1;
+    if (fails >= OTA_PIECE_TRIES || !linkBack(t0)) break;
+    LOGF("OTA: LTE again from byte %u of %u", static_cast<unsigned>(w.got()), static_cast<unsigned>(o.size));
   }
-  return w.finish(o.size, o.sha);
+  return w.finish(o.size, o.sha);                       // not whole: says so, and nothing changes
 }
 
 bool applyFromLte(uint16_t vbatMv) {
@@ -288,7 +316,7 @@ bool applyFromLte(uint16_t vbatMv) {
   if (!accept(m, vbatMv, OTA_LTE_URL_PREFIX, o)) return false;
   power::extendDeadline(OTA_LTE_TIME_S);     // ~480 kB through the modem UART: minutes, not seconds
   const uint32_t t0 = millis();
-  if (!downloadLte(o)) return false;
+  if (!downloadLte(o, t0)) return false;
   LOGF("OTA: installed over LTE in %lu ms, restarting into %s", static_cast<unsigned long>(millis() - t0),
        o.version.c_str());
   return true;

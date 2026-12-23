@@ -30,7 +30,7 @@ supplies.
 | CAN transceiver module, **SN65HVD230** ("VP230"), with a screw terminal | 3.3 V. Buy two: one part must be broken off, see below | 2 € each |
 | Flat OBD-II extension cable, 30 cm, right-angle male plug | Pins 4, 5, 6, 14 and 16 must be wired. Cable 8.2 × 3 mm, the size of the groove in the enclosure. Its socket end is cut off | 6 € |
 | Resistor, 10 kΩ | | |
-| Nano-SIM with 4G data | PIN code disabled. The reports use 7 to 11 MB a month | |
+| Nano-SIM with 4G data | PIN code disabled. The reports use about 20 MB a month | |
 | PETG, about 115 g | PLA would soften in a hot car | 3 € |
 | 2 cable ties, 4.8 mm wide | They close the box | |
 

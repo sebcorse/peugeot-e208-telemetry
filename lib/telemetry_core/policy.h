@@ -38,6 +38,7 @@ struct Config {
   uint32_t idleGapS;             // car awake or asleep again without HV: reports at least this far apart...
   uint32_t idleGapLongS;         // ...then this far, after idleReportsFast of them in a row
   uint8_t  idleReportsFast;
+  uint32_t liveGapS;             // the car moves: a report at the pace of the cycles, at least this far apart
 };
 
 // Charge the 18650 only while the car is active (HV up) AND the cabin temperature is in range. Temperature
@@ -138,15 +139,16 @@ struct PublishState {
   uint32_t sinceLastPublishS;
   bool     carOn;                // the module stays awake while the car is on: a cycle every minute
   uint8_t  idleReports;          // reports in a row for the bus waking or falling asleep, without HV
+  bool     moved;                // car on: it has moved since the last report, and may be followed live
 };
 
 // Publish only when something changed, plus a heartbeat so that a silent module shows.
 // Parked, the module looks every minute: a bus that keeps waking up and falling asleep without the HV would then
 // cost a report a minute. Those are spaced out (idleGapS, then idleGapLongS); the HV going up or down is still
 // published at once.
-// While the car is on the module stays awake and runs a cycle every minute: a SOC change alone is then published
-// at most every sleepMovingS (10 min). Leaving home, coming back, the car switching on or off are published at
-// once.
+// While the car is on the module stays awake and runs a cycle every minute: each one is published while the car
+// moves. Standing still or charging, a SOC change alone is published at most every sleepMovingS (10 min). Leaving
+// home, coming back, the car switching on or off are published at once.
 inline bool shouldPublish(const PublishState& s, const Config& c) {
   if (!s.everPublished || s.pending) return true;
   if (s.locationChanged) return true;                   // left home, or came back
@@ -155,6 +157,7 @@ inline bool shouldPublish(const PublishState& s, const Config& c) {
     if (s.sinceLastPublishS >= (s.idleReports < c.idleReportsFast ? c.idleGapS : c.idleGapLongS)) return true;
   }
   if (s.sinceLastPublishS >= c.heartbeatS) return true;
+  if (s.carOn && s.moved && s.sinceLastPublishS >= c.liveGapS) return true;   // on the road
   if (s.socKnown) {
     if (!s.socPublishedKnown) return true;
     if (std::fabs(s.soc - s.socAtLastPublish) >= c.socDeltaPct &&
@@ -176,6 +179,41 @@ inline bool shouldBringLinkUp(bool publish, Bus bus, bool gpsRunning) {
 // GPS running, instead of deep-sleeping.
 inline bool stayAwake(Bus bus, bool batteryCritical) { return bus == Bus::HvUp && !batteryCritical; }
 
+// Live: while the car moves, the 4G session stays up between two reports and the cycles follow one another without a
+// deep sleep, so that the GPS never stops. From the report that shows the car on (it is about to leave) until it has
+// stood still for stillS. Also ended for the modem to start from scratch: after maxFails reports in a row that failed
+// although the network was there, or maxNoNetwork without it (the modem looks for it by itself, better than started
+// again), and after maxS, for a fresh start now and then.
+struct LiveConfig {
+  uint32_t stillS;
+  uint32_t maxS;
+  uint8_t  maxFails;
+  uint8_t  maxNoNetwork;
+  uint8_t  maxCrashes;           // that many crashes in live, the last one less than pauseS ago: no live
+  uint32_t pauseS;
+};
+
+struct Live {
+  bool     allowed;              // liveAllowed()
+  bool     carOn;                // car on, GPS running, cell high enough
+  bool     linkUp;               // 4G session open
+  uint8_t  fails;                // reports in a row that this session could not carry, registered
+  uint8_t  noNetwork;            // same, not registered
+  uint32_t stillForS;            // since the car was switched on, or last seen to have moved
+  uint32_t liveForS;             // since the session came up
+};
+
+inline bool keepLive(const Live& s, const LiveConfig& c) {
+  return s.allowed && s.carOn && s.linkUp && s.fails < c.maxFails && s.noNetwork < c.maxNoNetwork &&
+         s.stillForS < c.stillS && s.liveForS < c.maxS;
+}
+
+// The box is out of reach once in the car: if following it live makes it crash (a reset, or a cycle that overran its
+// deadline), it goes back by itself to one 4G session per report, every sleepMovingS.
+inline bool liveAllowed(uint8_t crashes, uint32_t sinceCrashS, const LiveConfig& c) {
+  return crashes < c.maxCrashes || sinceCrashS >= c.pauseS;
+}
+
 // Reports in a row for the bus waking up or falling asleep, without HV: counts them for shouldPublish().
 inline uint8_t nextIdleReports(uint8_t n, Bus bus, Bus busAtLastPublish) {
   if (bus == Bus::HvUp) return 0;
@@ -192,6 +230,29 @@ inline bool cellAttemptAllowed(bool chargeOn, uint8_t failStreak, uint32_t since
   uint64_t wait = static_cast<uint64_t>(c.cellBackoffBaseS) << shift;
   if (wait > c.cellBackoffMaxS) wait = c.cellBackoffMaxS;
   return sinceLastAttemptS >= wait;
+}
+
+// The 4G attempt under way, kept in RTC memory: one that a reset cuts short is then known at the next boot.
+enum Attempt : uint8_t { kAttemptNone = 0, kAttemptNormal = 1, kAttemptQuick = 2 };
+
+// A report cut short by a brown-out as the rail went up (docs/firmware.md, "Switching the modem on"): the boot right
+// after it uses neither the GPS nor the modem, and the next wake, about a minute later, tries once more instead of
+// waiting for the back-off. The failed switch-on has charged the rail's capacitors, which a minute does not empty: off
+// for two minutes, or right after such a brown-out, the rail went up every time in the trials, even without the pulses
+// (docs/modem-soft-start.md, "What was measured"). Not for a brown-out later on, the rail up and charged: the modem's
+// own peaks, which a minute does not change, and a modem cut once more mid-way. Nor at a boot that follows a crash:
+// tried there, seconds after the brown-out, another one would be the third abnormal reset in a row (safe mode). A retry
+// cut short in its turn: the back-off goes on.
+struct QuickRetry {
+  bool now;     // this wake may try at once, whatever the back-off
+  bool armed;   // the next wake may: this boot follows a brown-out that cut an attempt short as the rail went up
+  bool cut;     // a retry did not reach its end: a reset or the deadline stopped it
+};
+// abnormal: this boot follows a reset other than a deep sleep's or a restart's (brown-out, panic, watchdog); brownout: a
+// brown-out; atSwitchOn: that reset came as the rail went up (switch_on.h); unfinished: the attempt it cut short.
+inline QuickRetry quickRetryAtBoot(bool abnormal, bool brownout, bool atSwitchOn, bool wasArmed, uint8_t unfinished) {
+  return QuickRetry{wasArmed && !abnormal, brownout && atSwitchOn && unfinished == kAttemptNormal,
+                    unfinished == kAttemptQuick};
 }
 
 // carSupplies = chargeAllowed(): the same 10 min whether our buck is on or held off by the ceiling, so that a

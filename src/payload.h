@@ -17,6 +17,7 @@ struct PayloadIn {
   bool        atHome;
   bool        viaWifi;
   int16_t     signal;    // Wi-Fi RSSI in dBm, or cellular CSQ (0..31, 99 = unknown)
+  bool        live;      // sent over a 4G session kept up since an earlier report (the car moves)
   int64_t     now;       // time() when the document is built
   uint32_t    awakeMs;
   const gps::Fix* gps;   // this wake's GPS attempt, nullptr if none (diagnostics)

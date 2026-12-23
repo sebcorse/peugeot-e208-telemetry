@@ -16,6 +16,7 @@
 #include "log.h"
 #include "rail.h"
 #include "state.h"
+#include "switch_on.h"
 
 extern TaskHandle_t loopTaskHandle;   // Arduino core (cores/esp32/main.cpp): runs setup()
 
@@ -25,6 +26,7 @@ static esp_timer_handle_t s_deadline = nullptr;
 static int64_t            s_deadlineAtUs = 0;
 static volatile bool      s_modemRail = false;
 static bool               s_railUp = false;      // IO12 driven high since the last modemSafe() (VBUS aside)
+static volatile bool      s_inDeadline = false;  // onDeadline() runs: no time() (switch_on.h, railOff())
 
 // Set a level and keep it held, through deep sleep too (gpio_deep_sleep_hold_en() before sleeping).
 // While a pad is held, register writes are latched but the pad does not move: the level is written
@@ -62,7 +64,9 @@ static void railPulses() {
 // 4G session, or the GPS kept running while the car is on): kept as it is, no pulse.
 static void railUp(bool soft) {
   diag::railState(true);
+  if (!s_railUp) switchon::railUp();             // first: a brown-out from here on is known at the next boot
   if (!s_railUp && soft) railPulses();
+  if (!s_railUp) switchon::railEdge();
   outRelease(MODEM_POWERON_PIN, HIGH);
   s_railUp = true;
 }
@@ -77,10 +81,23 @@ void modemRailOn(bool soft) {
 // the modem. netcell::up() raises it again with modemRailOn() (already up: no pulse); modemSafe() cuts it.
 void gpsRailOn(bool soft) { railUp(soft); }
 
+// Between two switch-ons, the rail's capacitors kept charged (docs/firmware.md, "Switching the modem on"): the pulses of
+// a switch-on, without its final step, at every wake. Off for two minutes, they still held enough for a switch-on
+// without any pulse (docs/modem-soft-start.md, "What was measured"); topped up every minute, they should never be empty.
+void railTopUp() {
+  if (s_railUp) return;                          // up: charged
+  switchon::step(switchon::kTopUp);              // a brown-out in the pulses is then known at the next boot
+  railPulses();                                  // returns low, a plain output
+  outHold(MODEM_POWERON_PIN, LOW);               // held, as modemSafe() leaves it
+  switchon::step(switchon::kOff);
+}
+
 void modemSafe() {
   outHold(MODEM_POWERON_PIN, LOW);               // strapping pin: LOW is also its safe boot level
+  // Not at boot (earlyBoot(), the rail already off): setup() reads first where a reset stopped the switch-on.
+  if (s_railUp) switchon::railOff(!s_inDeadline);
   s_railUp = false;
-  diag::railState(false);                        // diagnostic build: dates the rail's off time
+  diag::railState(false, !s_inDeadline);         // diagnostic build: dates the rail's off time
   outHold(MODEM_PWRKEY_PIN, LOW);
   outHold(MODEM_RESET_PIN, !MODEM_RESET_LEVEL);
   s_modemRail = false;
@@ -120,8 +137,8 @@ void earlyBoot(bool coldBoot) {
   diagTransceiverOff();
   modemSafe();
 #if MODEM_RAIL_AT_BOOT
-  modemRailOn();                                 // V1.2 workaround: rail on while the ESP32 draws little
-#endif
+  modemRailOn();                                 // V1.2 workaround: rail on while the ESP32 draws little (the reports'
+#endif                                           // rst_step then shows this switch-on, not where a reset stopped)
   gpsRun(false);
   canTransceiver(false);
   if (coldBoot) setCharge(false);
@@ -166,6 +183,7 @@ static volatile bool s_restartInsteadOfSleep = false;
 // while holding the UART or Wi-Fi locks.
 static void onDeadline(void*) {
   if (loopTaskHandle != nullptr) vTaskSuspend(loopTaskHandle);
+  s_inDeadline = true;
   g_st.deadlineHits++;
   g_st.pending = true;
   esp_rom_printf("DEADLINE: wake cycle overran %u s, emergency sleep\n",

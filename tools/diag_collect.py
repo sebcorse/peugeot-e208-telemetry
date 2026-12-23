@@ -3,7 +3,7 @@
 days of a new version. Runs on a machine that reaches the MQTT broker.
 
 Each report carries only the latest 16 trials: this appends every report seen on tele/e2008/state to a JSON-lines
-file, reduced to the fields tools/diag_report.py needs, never a position.
+file, reduced to the fields tools/diag_report.py needs and the number of trace points, never a position.
 
   diag_collect.py OUTPUT.jsonl [options of mosquitto_sub, -h 127.0.0.1 by default]
 
@@ -21,7 +21,8 @@ import sys
 
 KEEP = ("fw", "ts", "boot", "rst", "brownouts", "resets", "bus", "loc", "vbat_mv", "link", "csq",
         "lte_stage", "lte_http", "lte_fails", "fails", "deadline_hits", "awake_ms", "chg", "chg_test_mv", "rescues",
-        "gps_ms", "gps_used", "fix_age_s", "dg")
+        "gps_ms", "gps_used", "fix_age_s", "live", "live_crashes", "heap_kb", "rail_rest_s", "rst_step", "rst_rest_s",
+        "retry_1min", "retry_1min_failed", "rail_topup", "dg")
 
 
 def main(argv):
@@ -37,7 +38,9 @@ def main(argv):
             except ValueError:
                 continue
             if isinstance(rep, dict):
-                out.write(json.dumps({k: rep[k] for k in KEEP if k in rep}, separators=(",", ":")) + "\n")
+                kept = {k: rep[k] for k in KEEP if k in rep}
+                kept["trk_n"] = len(rep.get("trk") or [])
+                out.write(json.dumps(kept, separators=(",", ":")) + "\n")
     return sub.returncode
 
 

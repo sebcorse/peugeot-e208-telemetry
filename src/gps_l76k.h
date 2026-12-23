@@ -30,5 +30,7 @@ void stop();                       // back to Standby, held through deep sleep
 // Receiver left running (car started): feeds what has arrived, never waits. True and `out` filled when
 // a fresh fix passes the same checks as acquire(); speed only if an RMC came within the last 3 s.
 bool poll(Fix& out);
+void drop();                       // forgets what arrived unread, and is old by now: before polling after a 4G session
+uint32_t chars();                  // NMEA characters read since the start of the program: does the receiver talk?
 
 }  // namespace gps

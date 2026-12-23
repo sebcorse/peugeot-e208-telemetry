@@ -108,11 +108,20 @@ void start() {
   SerialGPS.begin(GPS_UART_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
 }
 
+// Sentences received before this call would look fresh to the parser, with a position and a time of up to a session ago.
+// The one it is in the middle of is given up ('$' starts a new one): its first half and the second half of a later one
+// make a sentence that passes the checksum once in 256, with a position hundreds of km off.
+void drop() {
+  while (SerialGPS.available()) SerialGPS.read();
+  encode('$');
+  s_nmea.location.lat();                        // reading clears isUpdated()
+  s_nmea.speed.value();
+}
+
 Fix acquire(uint32_t timeoutMs) {
   Fix f{false, 0.0, 0.0, false, 0.0f, 0.0f, 0, 0, 0, 0, 0, 0, false, 0};
   const uint32_t t0 = millis();
-  // Sentences buffered before this call would look fresh to the parser: drop them.
-  while (SerialGPS.available()) SerialGPS.read();
+  drop();
   memset(&s_sky, 0, sizeof(s_sky));
   const uint32_t chars0 = s_nmea.charsProcessed();
   while (millis() - t0 < timeoutMs) {
@@ -167,6 +176,8 @@ bool poll(Fix& out) {
   fillTime(out);
   return true;
 }
+
+uint32_t chars() { return s_nmea.charsProcessed(); }
 
 void stop() {
   SerialGPS.end();

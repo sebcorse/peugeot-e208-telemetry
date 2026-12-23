@@ -1,7 +1,7 @@
 // Firmware update. The module sleeps, so it pulls:
 // - LTE (OTA_LTE): after each webhook POST it fetches OTA_LTE_URL_PREFIX "manifest.json" (secret path on the
 //   public HTTPS server, same certificate check as the webhook), image from the same prefix, downloaded through
-//   the modem in byte ranges;
+//   the modem in byte ranges; a range cut by the network is asked for again, from the first byte missing;
 // - home Wi-Fi (WIFI_ENABLED): after each MQTT publish it reads the retained manifest on MQTT_TOPIC_OTA, image
 //   from OTA_URL_PREFIX (a server of the LAN).
 // Manifest: {"version":"0.3.5","url":"<prefix>e2008-0.3.5.bin","size":480400,"sha256":"<hex>"}

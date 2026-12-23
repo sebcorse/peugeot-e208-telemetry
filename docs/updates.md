@@ -12,21 +12,22 @@ sequenceDiagram
     S-->>B: version, size, SHA-256
     Note over B: newer than mine?<br/>cell at 3.6 V or more?
     loop 64 KB at a time
-        B->>S: GET .../e2008-0.3.18.bin
+        B->>S: GET .../e2008-0.3.19.bin
     end
     Note over B: size and SHA-256 right:<br/>restart into it, on trial
     B->>S: a report from the new version
     Note over B: confirmed
 ```
 
-An image of about 480 KB takes a minute or two over 4G.
+An image of about 480 KB takes a minute or two over 4G. If the network fails on the way, the box waits for it and asks for
+what is missing only, for up to six minutes. After that it gives up, and a later report starts the download afresh.
 
 ## If the new version is bad
 
 It starts on trial, and only a report that reaches your server confirms it. If it crashes, or ends its first cycle without
 sending one, the box restarts into the previous version by itself. It tries the same version three times at most, then
-ignores it until a newer one is offered. A try is counted as soon as the download starts: three downloads cut by a poor
-network also use them up, and the same program must then be offered under a higher number.
+ignores it until a newer one is offered. A try is counted as soon as the download starts: three downloads given up for want
+of network also use them up, and the same program must then be offered under a higher number.
 
 So a version that starts and reports is confirmed, whatever else it does wrong. Test on the bench what you are about
 to send: the box will not come back for a bug that only shows later.
@@ -73,8 +74,8 @@ or a release.
 To try the whole path on the bench, with test version numbers:
 
 ```
-tools/ota_publish.sh t-a7670g-bench 0.3.18       # a report every 3 minutes
-tools/ota_publish.sh ota-rollback-test 0.3.19    # never confirms itself: three attempts, then back
+tools/ota_publish.sh t-a7670g-bench 0.3.20       # a report every 3 minutes
+tools/ota_publish.sh ota-rollback-test 0.3.21    # never confirms itself: three attempts, then back
 ```
 
 The box is then left with the bench build. Flash the real firmware again over USB, and number your next versions above

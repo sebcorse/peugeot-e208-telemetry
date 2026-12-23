@@ -7,6 +7,7 @@
 
 #include "config.h"
 #include "state.h"
+#include "switch_on.h"
 #include "trace_store.h"
 
 namespace {
@@ -123,6 +124,17 @@ size_t buildPayload(char* out, size_t cap, const PayloadIn& in) {
   // Diagnostics: cause of the last abnormal reset, how the last LTE session ended, MQTT failures on Wi-Fi
   if (g_st.lastAbnormalReason != 0) j.text("rst", resetName(g_st.lastAbnormalReason));
   else j.none("rst");
+  // Switching the modem on (src/switch_on.h): how long the rail rested before its latest switch-on; where the last
+  // abnormal reset stopped one, and after what rest; reports tried again a minute after a brown-out, and those failed.
+  if (g_st.railRestS != switchon::kRestUnknown) j.integer("rail_rest_s", g_st.railRestS);
+  else j.none("rail_rest_s");
+  if (g_st.resetStep != switchon::kStepUnknown) j.text("rst_step", switchon::stepName(g_st.resetStep));
+  else j.none("rst_step");
+  if (g_st.resetRestS != switchon::kRestUnknown) j.integer("rst_rest_s", g_st.resetRestS);
+  else j.none("rst_rest_s");
+  j.integer("retry_1min", g_st.quickRetries);
+  j.integer("retry_1min_failed", g_st.quickRetriesFailed);
+  j.flag("rail_topup", RAIL_TOPUP && !g_st.topUpPaused);
   if (g_st.lteStage[0] != '\0') {
     j.text("lte_stage", g_st.lteStage);
     j.integer("lte_reg", g_st.lteReg);
@@ -133,6 +145,9 @@ size_t buildPayload(char* out, size_t cap, const PayloadIn& in) {
     j.none("lte_http");
   }
   j.integer("lte_fails", g_st.cellFailStreak);
+  j.flag("live", in.live);
+  j.integer("live_crashes", g_st.liveCrashes);
+  j.integer("heap_kb", esp_get_free_heap_size() / 1024);
   j.integer("wifi_mqtt_fails", g_st.wifiMqttFails);
   // This wake's GPS attempt: time spent, satellites used / in view, best signal, NMEA characters.
   if (in.gps != nullptr) {

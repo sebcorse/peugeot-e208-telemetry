@@ -22,6 +22,10 @@
 #define MODEM_RAIL_SETTLE_MS   2000  // after POWERON, as in LilyGO's DeepSleep example
 #define MODEM_BOOT_WAIT_MS     15000 // manual: UART ready 11.1 s typ. after PWRKEY; press again after
 #define MODEM_OFF_SETTLE_MS    3000  // manual: shutdown 2 s typ.; cut VBAT only after it (flash safety)
+#define MODEM_CPOF_MAX_MS      9000  // manual: AT+CPOF takes up to 9 s (user data stored, network left), then the shutdown
+#define MODEM_OFF_WAIT_MS      30000 // still answering this long after an order it accepted, or the key: cut anyway
+#define MODEM_BOOT_MAX_MS      25000 // after the key, a modem that restarted by itself may take this long to answer
+#define MODEM_OFF_MAX_S        150   // netcell::down() at worst: the cycle's deadline is pushed back for it
 
 // ------------------------------------------------------------------ GPS (Quectel L76K, "G" variant)
 #define SerialGPS              Serial2

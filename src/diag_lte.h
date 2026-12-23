@@ -32,7 +32,7 @@ void railOn();                           // net_cell: instrumented switch-on (va
 void gpsRailOn();                        // main: the GPS window's switch-on, instrumented for variant kAway
 bool forceGps();                         // main: this trial runs the GPS window, at home too (variant kAway)
 void noteGps(bool fix, uint32_t waitedMs);
-void railState(bool on);                 // power.cpp: rail driven on or off (dates the off time)
+void railState(bool on, bool timeKnown = true);   // power.cpp: rail driven on or off (dates the off time)
 void vbusGone();                         // main: the buck held through the sleep, cut at wake
 void noteCbc(uint16_t mv);
 void noteSession(int csq, uint32_t ms);
@@ -49,7 +49,7 @@ inline void appendJson(char*, size_t) {}
 inline void step(diagcore::Step) {}
 inline bool forceGps() { return false; }
 inline void noteGps(bool, uint32_t) {}
-inline void railState(bool) {}
+inline void railState(bool, bool = true) {}
 inline void vbusGone() {}
 inline void noteCbc(uint16_t) {}
 inline void noteSession(int, uint32_t) {}

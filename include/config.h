@@ -3,7 +3,7 @@
 #pragma once
 
 #ifndef FW_VERSION                          // tools/ota_publish.sh can set another one for a test build
-#define FW_VERSION              "0.3.17"
+#define FW_VERSION              "0.3.19"
 #endif
 #define PAYLOAD_SCHEMA          1
 
@@ -13,9 +13,10 @@
 
 // ---- Wake cadence, seconds. Parked: one wake a minute, listen to the CAN bus, back to sleep if it is silent.
 // Traffic on the bus, or HEARTBEAT_S without a report: GPS + 4G. A silent wake costs ~0.012 mAh, 17 mAh a day:
-// about 55 days on the 18650 alone (docs/firmware.md, "Autonomy").
-// While the car is on (HV up) the module does not sleep between two cycles: see DRIVE_WAIT_S. SLEEP_MOVING_S is
-// then the pace of the reports that only carry a new SOC (policy::shouldPublish).
+// about 45 days on the 18650 alone with the rail's top-ups (RAIL_TOPUP), 55 without (docs/firmware.md, "Autonomy").
+// While the car is on (HV up) the module does not sleep between two cycles: see DRIVE_WAIT_S and LIVE_PERIOD_S.
+// SLEEP_MOVING_S is then the pace of the reports that only carry a new SOC, the car standing still or charging
+// (policy::shouldPublish).
 #if defined(BENCH_FAST) && BENCH_FAST
 #define SLEEP_MOVING_S          60
 #define SLEEP_STILL_S           60
@@ -38,9 +39,32 @@
 // home/away changes, or when the car switches off (DRIVE_OFF_SNIFFS listens in a row without 0x5C3: one missed
 // frame is not that). Each cycle still begins with a 1 s deep sleep hop, which cuts the GPS supply (IO12 is a
 // strapping pin, never held high through a reset): the receiver restarts, 7-16 s to a fix when parked, longer
-// on the road.
+// on the road. That is for a receiver that knows its satellites. After hours without them it needs their data again:
+// 30 s of each, heard without a break, so minutes with a weak signal. No hop then, nor 4G off, until its first
+// position, for GPS_SEARCH_MAX_S in a row at most (then a hop, and the 4G is no longer kept up for it).
 #define DRIVE_WAIT_S            60
 #define DRIVE_OFF_SNIFFS        2
+#define GPS_SEARCH_MAX_S        (20 * 60)
+#define GPS_SEARCH_LIVE_S       60          // past this, a search is live mode: a reset then counts (LIVE_CRASHES_MAX)
+
+// ---- Live: while the car moves, a report a minute. The 4G session stays up in between and the cycles follow one
+// another without the 1 s hop above: one modem switch-on per trip, and the GPS never stops. Rules: policy::keepLive.
+// About 6 KB per report, 0.4 MB per hour on the road. If this ever makes the box crash LIVE_CRASHES_MAX times, it goes
+// back by itself for a day to a 4G session per report, every SLEEP_MOVING_S.
+#ifndef LIVE_ENABLED
+#define LIVE_ENABLED            (!CAR_TEST && !DIAG_LTE)
+#endif
+#define LIVE_PERIOD_S           60          // from the start of a cycle to the next
+#define LIVE_WAIT_MIN_S         35          // ...later if the report took long: two trace points tell a moving car
+#define LIVE_GAP_S              30          // never two reports closer than this because the car moved
+#define LIVE_MIN_KMH            10.0f       // moving: this fast between two trace points (trace::fastestKmh)
+#define LIVE_STILL_S            (5 * 60)    // standing still for this long (from the GPS's first position): 4G off
+#define LIVE_MAX_S              (60 * 60)   // then a fresh start: 1 s of deep sleep, the modem from scratch
+#define LIVE_FAILS_MAX          3           // reports in a row that failed, registered on the network: same
+#define LIVE_NO_NETWORK_MAX     15          // without network, a dead zone: same, but the modem is left to look for it
+#define LIVE_MIN_HEAP           (100 * 1024)   // free memory, bytes: same (the usual figure is over 200 KB)
+#define LIVE_CRASHES_MAX        2
+#define LIVE_PAUSE_S            (24 * 3600)
 
 // ---- Car test build (env t-a7670g-cartest): one-minute cycles, publishes at least every 3 min (every minute
 // while HV is up), for the first CAR_TEST_WAKES wakes after a clean start, then the normal pace above by itself:
@@ -155,7 +179,12 @@
 #define OTA_LTE                 1
 #endif
 #define OTA_LTE_CHUNK           65536       // bytes per HTTPS range request (the modem caches each answer)
-#define OTA_LTE_TIME_S          480         // cycle deadline re-armed for the download through the modem
+#define OTA_LTE_TIME_S          600         // cycle deadline re-armed for the download through the modem
+#define OTA_LTE_RESERVE_S       240         // kept at its end, no new request then: last answer + clean shutdown
+#define OTA_RETRY_WAIT_MS       5000        // a piece that did not come: pause before asking for it again
+#define OTA_MODEM_BUSY_MS       15000       // ...and the modem may still be closing the failed request: deaf this long
+#define OTA_PIECE_TRIES         5           // requests in a row without one more byte: given up until the next report
+#define OTA_LIVE_GAP_S          (10 * 60)   // 4G kept up while the car moves: the manifest is read this often only
 #ifndef OTA_TEST_NEVER_CONFIRM
 #define OTA_TEST_NEVER_CONFIRM  0           // 1 only in env ota-rollback-test: checks the return to the old one
 #endif
@@ -166,8 +195,9 @@
 #define CELL_SIM_TIMEOUT_MS     10000
 #define CELL_REG_TIMEOUT_MS     90000
 #define CELL_NETOPEN_WAIT_MS    15000   // the fork only waits 1 s for "+NETOPEN: 0"
+#define CELL_RESUME_REG_MS      10000   // session kept up, registration lost (dead zone): wait this long for it
 #define CELL_SESSION_BUDGET_MS  150000  // power-on to PDP; also capped by the cycle deadline
-#define CELL_RESERVE_S          120     // kept before the deadline for HTTPS + clean shutdown
+#define CELL_RESERVE_S          150     // kept before the deadline for HTTPS + clean shutdown
 #define CELL_BACKOFF_BASE_S     (60 * 60)   // no coverage: retry after 1 h, 2 h, 4 h, then every 6 h
 #define CELL_BACKOFF_MAX_S      (6 * 3600)
 
@@ -198,7 +228,7 @@
 #define TRACE_STILL_MAX_M       100.0f
 
 // ---- Whole wake cycle: hard deadline, then emergency deep sleep with every radio cut
-#define CYCLE_DEADLINE_S        360
+#define CYCLE_DEADLINE_S        390
 
 // ---- Crash loop guard: after this many abnormal resets in a row (panic, watchdog, brown-out),
 // one wake does nothing and sleeps SAFE_MODE_SLEEP_S; the count restarts after any deep sleep.
@@ -215,6 +245,12 @@
 // LilyGO's own workaround is IO12 high right at boot, never needed on a V1.4: 1 brings it.
 #ifndef MODEM_RAIL_AT_BOOT
 #define MODEM_RAIL_AT_BOOT      0
+#endif
+// Between two switch-ons, the modem's capacitors topped up at every wake by the soft start's pulses alone, so that no
+// switch-on starts with them empty (docs/firmware.md, "Switching the modem on"). About 0.3 s more per wake, ~7 mAh a
+// day: about 45 days on the cell alone instead of 55. 0: the rail stays off between two switch-ons, as before 0.3.19.
+#ifndef RAIL_TOPUP
+#define RAIL_TOPUP              1
 #endif
 // Modem start: PWRKEY only, as the SIMCom manual requires (it forbids pulling RESET and PWRKEY one
 // after the other). 1 = LilyGO's examples sequence (RESET pulse, then PWRKEY), if PWRKEY alone fails.

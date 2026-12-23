@@ -56,8 +56,8 @@ automation:
           retain: true
 
 # Device "e-2008 box": every entity reads the same retained message, tele/e2008/state, except the ones drawn from
-# the CAN frames, which read tele/e2008/can (automation above). The box publishes only when something changed (car
-# state, SOC by 0.5 point, leaving or coming home) and at least every 6 h.
+# the CAN frames, which read tele/e2008/can (automation above). The box publishes every minute on the road, else only
+# when something changed (car state, SOC by 0.5 point, leaving or coming home), and at least every 6 h.
 # A null field gives "None", which Home Assistant shows as unknown.
 mqtt:
   sensor:
